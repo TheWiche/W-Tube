@@ -5,15 +5,28 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- Deep obsidian adaptive background -->
     <path
-        android:fillColor="#0D0D12"
+        android:fillColor="#09090B"
         android:pathData="M0,0 L108,0 L108,108 L0,108 Z" />
 
+    <!-- Subtle inner crimson shadow for depth -->
+    <path
+        android:fillColor="#99140E"
+        android:pathData="M31,31 L77,31 Q90,31 90,44 L90,69 Q90,82 77,82 L31,82 Q18,82 18,69 L18,44 Q18,31 31,31 Z" />
+
+    <!-- Iconic YouTube rounded play pill (fits cleanly inside 108dp adaptive safe-zone) -->
     <path
         android:fillColor="#E62117"
-        android:pathData="M26,32 L82,32 Q90,32 90,40 L90,68 Q90,76 82,76 L26,76 Q18,76 18,68 L18,40 Q18,32 26,32 Z" />
+        android:pathData="M31,28 L77,28 Q90,28 90,41 L90,67 Q90,80 77,80 L31,80 Q18,80 18,67 L18,41 Q18,28 31,28 Z" />
 
+    <!-- Bold geometric 'W' centered-left inside the pill -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M45,42 L45,66 L69,54 Z" />
+        android:pathData="M26,41 L32.5,41 L36.5,58.5 L41.5,44 L46.5,44 L51.5,58.5 L55.5,41 L62,41 L55,67 L49,67 L44,53 L39,67 L33,67 Z" />
+
+    <!-- Characteristic Play triangle fused cleanly next to the 'W' -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M65,42 L83,54 L65,66 Z" />
 </vector>

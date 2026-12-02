@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import com.wtube.tv.config.AppConfig
 
 /**
- * Pure key-event decision layer for Android TV remote controls.
+ * Pure key-event decision layer for Android TV remote controls and mobile hardware Back.
  * Separates remote mapping, long-press shortcuts, media key bridging, and
  * safe Back navigation from Android Activity/View boilerplate so it can be unit tested.
  */
@@ -15,14 +15,17 @@ sealed class RemoteKeyAction {
     /** Forward a paired Escape (DOWN + UP) to YouTube TV for internal back navigation. */
     data object ForwardEscapeToWeb : RemoteKeyAction()
 
-    /** Toggle the discrete Android TV Quick Menu. */
+    /** Exit active HTML5 fullscreen video playback. */
+    data object ExitHtml5Fullscreen : RemoteKeyAction()
+
+    /** Toggle the discrete Quick Menu. */
     data object ToggleQuickMenu : RemoteKeyAction()
 
-    /** Navigate back in browser history (for external Google login pages). */
+    /** Navigate back in browser history (for Mobile mode or Google login pages). */
     data object BrowserBack : RemoteKeyAction()
 
-    /** Show hint asking user to press Back again on the YouTube TV home screen, and send Escape. */
-    data object ShowExitHintAndForwardEscape : RemoteKeyAction()
+    /** Show hint asking user to press Back again on the home screen, and optionally send Escape. */
+    data class ShowExitHint(val sendEscapeToWeb: Boolean) : RemoteKeyAction()
 
     /** Close the active Quick Menu or modal overlay. */
     data object CloseQuickMenu : RemoteKeyAction()
@@ -48,9 +51,10 @@ sealed class KeyDecision {
     data object ForwardOriginal : KeyDecision()
     data class ForwardRemapped(val targetKeyCode: Int) : KeyDecision()
     data object ForwardEscapeToWeb : KeyDecision()
+    data object ExitHtml5Fullscreen : KeyDecision()
     data object ToggleQuickMenu : KeyDecision()
     data object BrowserBack : KeyDecision()
-    data object ShowExitHintAndForwardEscape : KeyDecision()
+    data class ShowExitHint(val sendEscapeToWeb: Boolean) : KeyDecision()
     data object CloseQuickMenu : KeyDecision()
     data object ExitApp : KeyDecision()
     data object PassToNativeUi : KeyDecision()
@@ -82,9 +86,46 @@ class RemoteKeyMapper(
         lastHomeBackTimestampMs = 0L
     }
 
+    /**
+     * Evaluates a non-KeyEvent system Back invocation (e.g., Android gesture navigation on phones).
+     */
+    fun resolveSystemBack(
+        isHtml5Fullscreen: Boolean,
+        isOnHomeScreen: Boolean,
+        isInExternalWebFlow: Boolean,
+        canNavigateBrowserBack: Boolean
+    ): KeyDecision {
+        if (isHtml5Fullscreen) {
+            lastHomeBackTimestampMs = 0L
+            return KeyDecision.ExitHtml5Fullscreen
+        }
+
+        if (isInExternalWebFlow && canNavigateBrowserBack) {
+            lastHomeBackTimestampMs = 0L
+            return KeyDecision.BrowserBack
+        }
+
+        if (!isOnHomeScreen && !isInExternalWebFlow) {
+            lastHomeBackTimestampMs = 0L
+            return KeyDecision.ForwardEscapeToWeb
+        }
+
+        val now = clockMs()
+        val withinExitWindow = lastHomeBackTimestampMs > 0L &&
+            (now - lastHomeBackTimestampMs) <= backExitWindowMs
+        return if (withinExitWindow) {
+            lastHomeBackTimestampMs = 0L
+            KeyDecision.ExitApp
+        } else {
+            lastHomeBackTimestampMs = now
+            KeyDecision.ShowExitHint(sendEscapeToWeb = !isInExternalWebFlow)
+        }
+    }
+
     fun mapKeyEvent(
         event: KeyEvent,
         isOverlayActive: Boolean,
+        isHtml5Fullscreen: Boolean,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
         canNavigateBrowserBack: Boolean,
@@ -100,6 +141,7 @@ class RemoteKeyMapper(
             val decision = mapKey(
                 input = input,
                 isOverlayActive = isOverlayActive,
+                isHtml5Fullscreen = isHtml5Fullscreen,
                 isOnHomeScreen = isOnHomeScreen,
                 isInExternalWebFlow = isInExternalWebFlow,
                 canNavigateBrowserBack = canNavigateBrowserBack,
@@ -111,9 +153,10 @@ class RemoteKeyMapper(
                 RemoteKeyAction.ForwardToWeb(remapKeyCode(event, decision.targetKeyCode))
             }
             KeyDecision.ForwardEscapeToWeb -> RemoteKeyAction.ForwardEscapeToWeb
+            KeyDecision.ExitHtml5Fullscreen -> RemoteKeyAction.ExitHtml5Fullscreen
             KeyDecision.ToggleQuickMenu -> RemoteKeyAction.ToggleQuickMenu
             KeyDecision.BrowserBack -> RemoteKeyAction.BrowserBack
-            KeyDecision.ShowExitHintAndForwardEscape -> RemoteKeyAction.ShowExitHintAndForwardEscape
+            is KeyDecision.ShowExitHint -> RemoteKeyAction.ShowExitHint(decision.sendEscapeToWeb)
             KeyDecision.CloseQuickMenu -> RemoteKeyAction.CloseQuickMenu
             KeyDecision.ExitApp -> RemoteKeyAction.ExitApp
             KeyDecision.PassToNativeUi -> RemoteKeyAction.PassToNativeUi
@@ -124,6 +167,7 @@ class RemoteKeyMapper(
     fun mapKey(
         input: KeyInput,
         isOverlayActive: Boolean,
+        isHtml5Fullscreen: Boolean = false,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
         canNavigateBrowserBack: Boolean,
@@ -131,7 +175,6 @@ class RemoteKeyMapper(
     ): KeyDecision {
         val keyCode = input.keyCode
 
-        // Volume keys always belong to Android TV system audio.
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
             keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
             keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
@@ -139,7 +182,6 @@ class RemoteKeyMapper(
             return KeyDecision.PassToNativeUi
         }
 
-        // Menu / Settings / Bookmark shortcuts open or close the Quick Menu.
         if (keyCode == KeyEvent.KEYCODE_MENU ||
             keyCode == KeyEvent.KEYCODE_SETTINGS ||
             keyCode == KeyEvent.KEYCODE_BOOKMARK
@@ -147,8 +189,6 @@ class RemoteKeyMapper(
             return handleMenuShortcut(input)
         }
 
-        // When Quick Menu or Offline Error overlay is visible, let native Android focus handle D-Pad/Enter,
-        // while Back closes the Quick Menu cleanly.
         if (isOverlayActive) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 return if (input.action == KeyEvent.ACTION_UP) {
@@ -163,6 +203,7 @@ class RemoteKeyMapper(
         return when (keyCode) {
             KeyEvent.KEYCODE_BACK -> handleBackKey(
                 input = input,
+                isHtml5Fullscreen = isHtml5Fullscreen,
                 isOnHomeScreen = isOnHomeScreen,
                 isInExternalWebFlow = isInExternalWebFlow,
                 canNavigateBrowserBack = canNavigateBrowserBack
@@ -264,6 +305,7 @@ class RemoteKeyMapper(
 
     private fun handleBackKey(
         input: KeyInput,
+        isHtml5Fullscreen: Boolean,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
         canNavigateBrowserBack: Boolean
@@ -288,27 +330,12 @@ class RemoteKeyMapper(
                     backLongPressTriggered = false
                     return KeyDecision.Consumed
                 }
-
-                if (isInExternalWebFlow && canNavigateBrowserBack) {
-                    lastHomeBackTimestampMs = 0L
-                    return KeyDecision.BrowserBack
-                }
-
-                if (!isOnHomeScreen) {
-                    lastHomeBackTimestampMs = 0L
-                    return KeyDecision.ForwardEscapeToWeb
-                }
-
-                val now = clockMs()
-                val withinExitWindow = lastHomeBackTimestampMs > 0L &&
-                    (now - lastHomeBackTimestampMs) <= backExitWindowMs
-                return if (withinExitWindow) {
-                    lastHomeBackTimestampMs = 0L
-                    KeyDecision.ExitApp
-                } else {
-                    lastHomeBackTimestampMs = now
-                    KeyDecision.ShowExitHintAndForwardEscape
-                }
+                return resolveSystemBack(
+                    isHtml5Fullscreen = isHtml5Fullscreen,
+                    isOnHomeScreen = isOnHomeScreen,
+                    isInExternalWebFlow = isInExternalWebFlow,
+                    canNavigateBrowserBack = canNavigateBrowserBack
+                )
             }
 
             else -> return KeyDecision.Consumed

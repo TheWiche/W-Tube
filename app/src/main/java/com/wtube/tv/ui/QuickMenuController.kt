@@ -5,13 +5,16 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import com.wtube.tv.R
 import com.wtube.tv.config.AppConfig
+import com.wtube.tv.config.EffectiveMode
+import com.wtube.tv.config.ExperienceMode
 import com.wtube.tv.databinding.ActivityMainBinding
 import com.wtube.tv.engine.GeckoEngineManager
 import com.wtube.tv.engine.YouTubeTvSessionController
 
 /**
- * Controls the discrete D-Pad-navigable Quick Menu overlay (reload, uBlock Origin status,
- * Smart TV User-Agent profile toggle, cache clearing, sign out, and exit).
+ * Controls the discrete D-Pad and touch-compatible Quick Menu overlay
+ * (reload, uBlock Origin live status, TV/Mobile experience mode, TV User-Agent profile,
+ * cache clearing, sign out, and exit).
  */
 class QuickMenuController(
     private val context: Context,
@@ -19,6 +22,8 @@ class QuickMenuController(
     private val appConfig: AppConfig,
     private val engineManager: GeckoEngineManager,
     private val sessionController: YouTubeTvSessionController,
+    private val isTelevisionDevice: () -> Boolean,
+    private val onModeChanged: (EffectiveMode) -> Unit,
     private val onRequestExitApp: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit
 ) {
@@ -27,13 +32,13 @@ class QuickMenuController(
 
     init {
         bindListeners()
-        refreshUserAgentButtonLabel()
+        refreshModeAndUserAgentControls()
     }
 
     fun show() {
         binding.quickMenuFeedback.visibility = View.GONE
         binding.quickMenuOverlay.visibility = View.VISIBLE
-        refreshUserAgentButtonLabel()
+        refreshModeAndUserAgentControls()
         refreshExtensionBadge()
         onVisibilityChanged(true)
         binding.btnQuickReload.post {
@@ -79,7 +84,20 @@ class QuickMenuController(
         }
     }
 
-    private fun refreshUserAgentButtonLabel() {
+    private fun refreshModeAndUserAgentControls() {
+        val pref = appConfig.experienceMode
+        val effective = sessionController.effectiveMode.value
+        val modeDisplay = when (pref) {
+            ExperienceMode.AUTO -> {
+                val resolvedName = if (effective == EffectiveMode.TV) "TV" else "Móvil"
+                "${pref.label} ($resolvedName)"
+            }
+            else -> pref.label
+        }
+        binding.btnQuickSwitchMode.text = context.getString(R.string.action_switch_mode, modeDisplay)
+
+        val isTvMode = effective == EffectiveMode.TV
+        binding.btnQuickSwitchUa.visibility = if (isTvMode) View.VISIBLE else View.GONE
         val profile = appConfig.activeUserAgentProfile
         binding.btnQuickSwitchUa.text = context.getString(R.string.action_switch_ua, profile.displayName)
     }
@@ -105,7 +123,6 @@ class QuickMenuController(
                             showFeedback("Protección activa: ${status.id} v${status.version}")
                         }
                         is ExtensionStatus.Error -> {
-                            // Attempt automatic recovery if extension was unloaded
                             engineManager.webExtensionManager.ensureUBlockOrigin { recovered ->
                                 binding.quickMenuUblockBadge.post {
                                     updateExtensionBadge(recovered)
@@ -119,9 +136,19 @@ class QuickMenuController(
             }
         }
 
+        binding.btnQuickSwitchMode.setOnClickListener {
+            val nextPref = appConfig.nextExperienceMode()
+            val newEffective = appConfig.resolveEffectiveMode(isTelevisionDevice())
+            sessionController.switchEffectiveMode(newEffective)
+            onModeChanged(newEffective)
+            refreshModeAndUserAgentControls()
+            showFeedback(context.getString(R.string.feedback_mode_switched, nextPref.label))
+            hide()
+        }
+
         binding.btnQuickSwitchUa.setOnClickListener {
             val next = appConfig.nextUserAgentProfile()
-            refreshUserAgentButtonLabel()
+            refreshModeAndUserAgentControls()
             showFeedback(context.getString(R.string.feedback_ua_switched, next.displayName))
             sessionController.applyUserAgentProfile(next)
             hide()
@@ -148,7 +175,7 @@ class QuickMenuController(
                     binding.quickMenuFeedback.post {
                         showFeedback(context.getString(R.string.feedback_signed_out))
                         hide()
-                        sessionController.loadYouTubeTv()
+                        sessionController.loadHomeUrl()
                     }
                 },
                 { err ->

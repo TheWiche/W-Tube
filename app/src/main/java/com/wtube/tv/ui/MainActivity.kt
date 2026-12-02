@@ -2,6 +2,7 @@ package com.wtube.tv.ui
 
 import android.app.UiModeManager
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -23,15 +24,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.wtube.tv.R
 import com.wtube.tv.WTubeApplication
 import com.wtube.tv.config.AppConfig
+import com.wtube.tv.config.EffectiveMode
 import com.wtube.tv.databinding.ActivityMainBinding
 import com.wtube.tv.engine.YouTubeTvSessionController
+import com.wtube.tv.input.KeyDecision
 import com.wtube.tv.input.RemoteKeyAction
 import com.wtube.tv.input.RemoteKeyMapper
 import kotlinx.coroutines.launch
 
 /**
- * Main Android TV activity hosting GeckoView in full-screen Leanback mode,
- * wiring D-Pad/media remote controls, offline recovery, and the Quick Menu.
+ * Main activity hosting GeckoView in adaptive dual mode:
+ * - Android TV: locked landscape immersive Leanback mode loading youtube.com/tv.
+ * - Mobile / Tablet: adaptive orientation with native touch scrolling on m.youtube.com,
+ *   automatic fullscreen landscape on video expand, and discrete corner menu button.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -65,8 +70,9 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        configureFullscreenAndKeepAwake()
         setupSessionController()
+        configureKeepAwakeAndSurface()
+        applyOrientationAndSystemBars()
         setupQuickMenu()
         setupErrorAndExitOverlays()
         setupNetworkMonitor()
@@ -78,7 +84,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        applyImmersiveMode()
+        applyOrientationAndSystemBars()
         networkMonitor.start()
         sessionController.onResume()
         if (!hasBlockingOverlay()) {
@@ -95,7 +101,7 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyImmersiveMode()
+            applySystemBarsOnly()
         }
     }
 
@@ -110,6 +116,7 @@ class MainActivity : AppCompatActivity() {
         val action = remoteKeyMapper.mapKeyEvent(
             event = event,
             isOverlayActive = hasBlockingOverlay(),
+            isHtml5Fullscreen = sessionController.isInHtml5Fullscreen(),
             isOnHomeScreen = sessionController.isOnHomeScreen(),
             isInExternalWebFlow = sessionController.isInExternalWebFlow(),
             canNavigateBrowserBack = sessionController.canNavigateBrowserBack(),
@@ -125,8 +132,14 @@ class MainActivity : AppCompatActivity() {
                 dispatchEscapePairToWeb()
                 true
             }
-            RemoteKeyAction.ShowExitHintAndForwardEscape -> {
-                dispatchEscapePairToWeb()
+            RemoteKeyAction.ExitHtml5Fullscreen -> {
+                sessionController.exitHtml5Fullscreen()
+                true
+            }
+            is RemoteKeyAction.ShowExitHint -> {
+                if (action.sendEscapeToWeb) {
+                    dispatchEscapePairToWeb()
+                }
                 showDoubleBackHint()
                 true
             }
@@ -159,27 +172,52 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun configureFullscreenAndKeepAwake() {
+    private fun configureKeepAwakeAndSurface() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        applyImmersiveMode()
         binding.geckoView.coverUntilFirstPaint(Color.parseColor("#09090B"))
         binding.geckoView.setAutofillEnabled(false)
     }
 
-    private fun applyImmersiveMode() {
+    private fun applyOrientationAndSystemBars() {
+        val mode = sessionController.effectiveMode.value
+        val fullscreenVideo = sessionController.isInHtml5Fullscreen()
+        requestedOrientation = when {
+            mode == EffectiveMode.TV -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            fullscreenVideo -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        applySystemBarsOnly()
+    }
+
+    private fun applySystemBarsOnly() {
+        val mode = sessionController.effectiveMode.value
+        val immersive = mode == EffectiveMode.TV || sessionController.isInHtml5Fullscreen()
         val controller = WindowInsetsControllerCompat(window, binding.root)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+
+        if (immersive) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+        }
     }
 
     private fun setupSessionController() {
+        val initialMode = app.appConfig.resolveEffectiveMode(isTelevisionDevice())
         sessionController = YouTubeTvSessionController(
             engineManager = app.geckoEngineManager,
             appConfig = app.appConfig,
+            initialMode = initialMode,
             onExitRequestedByPage = {
                 runOnUiThread { showExitConfirmation() }
+            },
+            onHtml5FullscreenChanged = {
+                runOnUiThread { applyOrientationAndSystemBars() }
             }
         )
     }
@@ -191,6 +229,11 @@ class MainActivity : AppCompatActivity() {
             appConfig = app.appConfig,
             engineManager = app.geckoEngineManager,
             sessionController = sessionController,
+            isTelevisionDevice = { isTelevisionDevice() },
+            onModeChanged = {
+                applyOrientationAndSystemBars()
+                remoteKeyMapper.resetBackExitTimer()
+            },
             onRequestExitApp = { finish() },
             onVisibilityChanged = { visible ->
                 syncGeckoViewFocusability()
@@ -209,7 +252,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupErrorAndExitOverlays() {
         binding.btnRetry.setOnClickListener {
             if (networkMonitor.isCurrentlyOnline()) {
-                sessionController.loadYouTubeTv()
+                sessionController.loadHomeUrl()
             } else {
                 sessionController.showOfflineError(getString(R.string.error_default_message))
             }
@@ -239,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         networkMonitor = NetworkMonitor(this) { isOnline ->
             runOnUiThread {
                 if (isOnline && sessionController.uiState.value is BrowserUiState.OfflineError) {
-                    sessionController.loadYouTubeTv()
+                    sessionController.loadHomeUrl()
                 }
             }
         }
@@ -250,15 +293,38 @@ class MainActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    when {
-                        quickMenuController.isVisible -> quickMenuController.hide()
-                        binding.exitConfirmOverlay.visibility == View.VISIBLE -> hideExitConfirmation()
-                        sessionController.isInExternalWebFlow() &&
-                            sessionController.canNavigateBrowserBack() -> {
-                            sessionController.navigateBrowserBack()
+                    if (quickMenuController.isVisible) {
+                        quickMenuController.hide()
+                        return
+                    }
+                    if (binding.exitConfirmOverlay.visibility == View.VISIBLE) {
+                        hideExitConfirmation()
+                        return
+                    }
+                    if (binding.errorOverlay.visibility == View.VISIBLE) {
+                        showExitConfirmation()
+                        return
+                    }
+
+                    when (
+                        val decision = remoteKeyMapper.resolveSystemBack(
+                            isHtml5Fullscreen = sessionController.isInHtml5Fullscreen(),
+                            isOnHomeScreen = sessionController.isOnHomeScreen(),
+                            isInExternalWebFlow = sessionController.isInExternalWebFlow(),
+                            canNavigateBrowserBack = sessionController.canNavigateBrowserBack()
+                        )
+                    ) {
+                        KeyDecision.ExitHtml5Fullscreen -> sessionController.exitHtml5Fullscreen()
+                        KeyDecision.BrowserBack -> sessionController.navigateBrowserBack()
+                        KeyDecision.ForwardEscapeToWeb -> dispatchEscapePairToWeb()
+                        is KeyDecision.ShowExitHint -> {
+                            if (decision.sendEscapeToWeb) {
+                                dispatchEscapePairToWeb()
+                            }
+                            showDoubleBackHint()
                         }
-                        sessionController.isOnHomeScreen() -> showExitConfirmation()
-                        else -> dispatchEscapePairToWeb()
+                        KeyDecision.ExitApp -> finish()
+                        else -> Unit
                     }
                 }
             }
@@ -290,11 +356,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 sessionController.attachToView(binding.geckoView)
                 if (networkMonitor.isCurrentlyOnline()) {
-                    sessionController.loadYouTubeTv()
+                    sessionController.loadHomeUrl()
                 } else {
                     sessionController.showOfflineError(
                         reason = getString(R.string.error_default_message),
-                        failingUrl = AppConfig.YOUTUBE_TV_URL
+                        failingUrl = AppConfig.targetUrlFor(sessionController.effectiveMode.value)
                     )
                 }
             }
@@ -310,7 +376,12 @@ class MainActivity : AppCompatActivity() {
                 if (!state.statusMessage.isNullOrBlank()) {
                     binding.loadingSubtitleText.text = state.statusMessage
                 } else {
-                    binding.loadingSubtitleText.text = getString(R.string.loading_subtitle)
+                    val subtitleRes = if (sessionController.effectiveMode.value == EffectiveMode.TV) {
+                        R.string.loading_subtitle
+                    } else {
+                        R.string.loading_subtitle_mobile
+                    }
+                    binding.loadingSubtitleText.text = getString(subtitleRes)
                 }
             }
             BrowserUiState.Ready -> {

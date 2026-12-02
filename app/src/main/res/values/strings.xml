@@ -4,6 +4,7 @@
 
     <string name="loading_title">W-Tube</string>
     <string name="loading_subtitle">Iniciando YouTube TV con bloqueo de anuncios…</string>
+    <string name="loading_subtitle_mobile">Iniciando YouTube con bloqueo de anuncios…</string>
     <string name="loading_extension">Activando uBlock Origin en segundo plano…</string>
 
     <string name="error_title">Sin conexión</string>
@@ -17,17 +18,19 @@
     <string name="quick_menu_ublock_active">uBlock Origin activo (v%1$s)</string>
     <string name="quick_menu_ublock_error">uBlock Origin inactivo: %1$s</string>
 
-    <string name="action_reload">Recargar YouTube TV</string>
+    <string name="action_reload">Recargar YouTube</string>
     <string name="action_check_ublock">Comprobar uBlock Origin</string>
+    <string name="action_switch_mode">Modo: %1$s</string>
     <string name="action_switch_ua">Perfil TV: %1$s</string>
     <string name="action_clear_cache">Limpiar caché</string>
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="action_exit_app">Salir de W-Tube</string>
-    <string name="action_close_menu">Volver a YouTube TV</string>
+    <string name="action_close_menu">Volver a YouTube</string>
 
     <string name="feedback_cache_cleared">Caché eliminada. Tu sesión y filtros siguen intactos.</string>
     <string name="feedback_signed_out">Sesión cerrada y datos del sitio eliminados.</string>
     <string name="feedback_ua_switched">Perfil cambiado a %1$s. Recargando…</string>
+    <string name="feedback_mode_switched">Modo cambiado a %1$s…</string>
 
     <string name="exit_hint_double_back">Pulsa Atrás otra vez para salir</string>
     <string name="exit_dialog_title">¿Salir de W-Tube?</string>

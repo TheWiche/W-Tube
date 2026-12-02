@@ -1,64 +1,71 @@
 # W-Tube
 
-**W-Tube** es un navegador Android TV dedicado exclusivamente a **YouTube TV** (`https://www.youtube.com/tv`), construido en **Kotlin** sobre **Mozilla GeckoView** con **uBlock Origin** integrado y activo desde el primer arranque, sin barra de direcciones, pestañas ni configuraciones manuales.
+**W-Tube** es un navegador dedicado a **YouTube** sin anuncios, construido en **Kotlin** sobre **Mozilla GeckoView** con **uBlock Origin (`1.77.4`)** integrado y activo automáticamente desde el primer inicio.
+
+Se adapta de forma inteligente al dispositivo donde se ejecute:
+- En **Android TV / Google TV:** carga la interfaz oficial de Smart TV (`https://www.youtube.com/tv`) a pantalla completa inmersiva con control remoto nativo.
+- En **teléfonos y tablets Android:** cambia automáticamente a **Modo Móvil** (`https://m.youtube.com`) con scroll táctil fluido, rotación libre, pantalla completa automática al reproducir vídeos y botón táctil discreto para el menú rápido.
 
 ---
 
 ## Características principales
 
-- **Bloqueo de anuncios automático desde el primer inicio:** integra **uBlock Origin (`1.77.4`)** como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) antes de cargar YouTube TV. Conserva su almacenamiento y mantiene sus listas de filtros actualizadas entre reinicios.
-- **Modo YouTube TV puro a pantalla completa:** abre directamente `https://www.youtube.com/tv` en modo inmersivo real, manteniendo ocultas las barras del sistema y redirigiendo cualquier intento de salto hacia YouTube móvil o de escritorio de vuelta a `/tv`.
-- **Spoofing de Smart TV configurable:** envía un `User-Agent` compatible con Smart TV (`Samsung Tizen Smart TV` por defecto, con opción de alternar a `Cobalt Android TV` o `PS4 Leanback` desde el Menú rápido).
+- **Bloqueo de anuncios automático desde el primer inicio:** integra **uBlock Origin (`1.77.4`)** como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) antes de cargar la primera página. Conserva su almacenamiento y mantiene sus listas de filtros actualizadas entre reinicios.
+- **Modo Dual Automático (TV / Móvil):**
+  - **Modo TV:** abre `https://www.youtube.com/tv` sin barras ni pestañas, con `User-Agent` de Smart TV configurable (`Samsung Tizen`, `Cobalt Android TV` o `PS4 Leanback`) y bloqueo de redirecciones hacia móvil/escritorio.
+  - **Modo Móvil:** abre `https://m.youtube.com` con viewport móvil, desplazamiento táctil nativo, rotación adaptativa y fullscreen automático en horizontal al ampliar un vídeo.
+  - Puedes alternar manualmente entre **`Automático`**, **`Forzar TV`** y **`Forzar Móvil`** desde el **Menú rápido**.
 - **Experiencia nativa Android TV (Leanback):**
-  - Banner TV (`320×180`), soporte `LEANBACK_LAUNCHER` y compatibilidad sin pantalla táctil.
+  - Ícono propio (`W` + botón Play) y banner Leanback (`320×180`) para el launcher de Android TV.
   - Mapeo dedicado del mando a distancia (`D-Pad Center -> Enter`, botones multimedia conectados a `MediaSession`, y `Atrás -> Escape` interno).
-  - Protección contra cierres accidentales: `Atrás` navega siempre dentro de la interfaz de YouTube TV y solo permite salir tras **doble pulsación** en la pantalla principal (con aviso en pantalla) o confirmación explícita.
-- **Sesión persistente y reproducción continua:** conserva cookies y almacenamiento local tras vincular tu cuenta mediante código/QR (`yt.be/activate`), mantiene la pantalla encendida (`FLAG_KEEP_SCREEN_ON`) y habilita aceleración por hardware.
-- **Interfaz mínima y recuperación ante fallos:**
+  - Protección contra cierres accidentales: `Atrás` navega siempre dentro de YouTube (o historial/fullscreen en móvil) y solo sale tras **doble pulsación** en la pantalla principal.
+- **Sesión persistente y reproducción continua:** conserva cookies y almacenamiento local tras iniciar sesión o vincular tu cuenta (`yt.be/activate`), mantiene la pantalla encendida (`FLAG_KEEP_SCREEN_ON`) y habilita aceleración por hardware.
+- **Interfaz mínima y utilidades:**
   - Pantalla de carga oscura de alto contraste mientras inicializa GeckoView y uBlock Origin.
-  - Pantalla de error usable con control remoto (`Reintentar` / `Menú rápido`) cuando no hay internet, con reconexión automática al recuperar red.
-  - **Menú rápido** discreto para recargar, verificar el estado en vivo de uBlock Origin, cambiar perfil Smart TV, limpiar caché (sin cerrar sesión), cerrar sesión o salir.
+  - Pantalla de error usable con mando a distancia o toque (`Reintentar` / `Menú rápido`) cuando no hay internet, con reconexión automática al recuperar red.
+  - **Menú rápido** discreto para recargar, verificar en vivo si uBlock Origin está activo, cambiar el modo TV/Móvil, alternar perfil Smart TV, limpiar caché (sin cerrar sesión), cerrar sesión o salir.
 
 ---
 
 ## Descargas (Releases) y optimización de tamaño
 
-GeckoView embebe el motor completo de Firefox (`.so` nativos), por lo que en **Release** se aplican **R8 (`isMinifyEnabled`)**, **Resource Shrinking (`isShrinkResources`)**, **compresión de librerías nativas (`useLegacyPackaging = true`)** y **ABI Splits** para reducir cada APK en más de un **82%** respecto a una compilación universal sin comprimir (~510 MB).
+GeckoView embebe el motor completo de Firefox (`.so` nativos), por lo que las compilaciones **Release** aplican **R8 (`isMinifyEnabled`)**, **Resource Shrinking (`isShrinkResources`)**, **compresión de librerías nativas (`useLegacyPackaging = true`)** y **ABI Splits**, reduciendo el tamaño en más de un **82%** frente a un APK universal sin comprimir (~510 MB).
 
-Elige la compilación adecuada para tu dispositivo:
+Elige la compilación adecuada para tu dispositivo desde la sección [Releases](../../releases):
 
-| Archivo | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
+| Archivo (`v1.1.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-v1.0.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Google TV Streamer, Nvidia Shield TV Pro, Xiaomi TV Box S (2ª gen+), Android TV modernos (64-bit) y teléfonos Android modernos. |
-| `wtube-v1.0.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | Chromecast con Google TV HD/4K (32-bit OS), Mi Box S (1ª gen), Fire TV/TV Boxes económicos o antiguos (32-bit). |
-| `wtube-v1.0.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android Studio, Android-x86, PCs / mini-PCs con Android TV. |
-| `wtube-v1.0.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
+| `wtube-v1.1.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
+| `wtube-v1.1.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | Dispositivos Android TV de 32 bits (Chromecast con Google TV HD/4K con sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos o antiguos). |
+| `wtube-v1.1.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-v1.1.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
 
-> **Nota sobre instalación:** si instalas por ADB en Android TV:
+> **Instalación rápida por ADB:**
 > ```bash
-> adb install -r wtube-v1.0.0-arm64-v8a-release.apk
+> adb install -r wtube-v1.1.0-arm64-v8a-release.apk
 > ```
 
 ---
 
-## ¿Funciona en teléfonos y tablets?
+## Compatibilidad con teléfonos, tablets y TV
 
-**Sí, se puede instalar y usar en teléfonos y tablets Android (`Android 8.0+ / API 26+`)**, aunque conviene tener en cuenta cómo funciona la interfaz web de YouTube TV:
+| Característica | Android TV / Google TV | Teléfono / Tablet |
+| :--- | :--- | :--- |
+| **Interfaz cargada por defecto** | `youtube.com/tv` (Smart TV) | `m.youtube.com` (Táctil móvil) |
+| **Orientación** | Fija en horizontal (`16:9`) | Libre (pasa a horizontal al ampliar vídeo) |
+| **Bloqueo de anuncios** | uBlock Origin automático | uBlock Origin automático |
+| **Acceso al Menú rápido** | Tecla `Menú`, `Ajustes` o pulsación larga en `Atrás` | Botón discreto `Menú rápido` (esquina inferior derecha) |
+| **Botón Atrás** | Envía `Escape` dentro de YouTube TV; doble pulsación en Home para salir | Sale de fullscreen → historial atrás → doble pulsación en Home para salir |
 
-- **Lo que funciona:**
-  - El manifiesto declara `android.software.leanback` y `android.hardware.touchscreen` con `required="false"`, e incluye el launcher estándar.
-  - Se ejecuta en modo horizontal a pantalla completa con uBlock Origin activo y reproducción sin anuncios.
-  - En dispositivos táctiles que **no son Android TV**, W-Tube muestra un botón discreto **`Menú rápido`** en la esquina superior derecha para abrir el menú con un toque (oculto automáticamente en Android TV).
-- **Limitación propia de `youtube.com/tv`:**
-  - Google diseñó `youtube.com/tv` exclusivamente para navegación espacial con cruceta (`D-Pad` / `Enter`), no para desplazamiento táctil por arrastre (`swipe`). En teléfono podrás pulsar elementos visibles y reproducir vídeos, o usar un mando Bluetooth / teclado, pero para uso táctil diario en móvil sigue siendo más cómodo un cliente móvil tradicional.
+*(Si conectas una tablet a un monitor/TV o usas un mando Bluetooth, puedes elegir `Forzar TV` desde el Menú rápido para usar la interfaz `youtube.com/tv`).*
 
 ---
 
-## Controles del mando a distancia
+## Controles del mando a distancia (Android TV)
 
 | Botón / Atajo | Acción |
 | :--- | :--- |
-| **Flechas D-Pad** | Navegación espacial dentro de YouTube TV (o en el Menú rápido / pantalla de error) |
+| **Flechas D-Pad** | Navegación espacial dentro de YouTube TV, Menú rápido y pantalla de error |
 | **OK / Enter (`DPAD_CENTER`)** | Seleccionar elemento (`Enter` en YouTube TV) |
 | **Atrás (pulsación corta)** | Retrocede dentro de YouTube TV (cerrar reproductor, menús o volver en flujo de login). En la pantalla principal solicita **doble pulsación** para salir |
 | **Atrás (pulsación larga) / Menú / Ajustes** | Abre o cierra el **Menú rápido** |
@@ -72,15 +79,15 @@ Elige la compilación adecuada para tu dispositivo:
 app/src/main/java/com/wtube/tv/
 ├── WTubeApplication.kt                # Singletons de configuración y motor Gecko
 ├── config/
-│   └── AppConfig.kt                   # Reglas de URLs, detección de Home TV y perfiles User-Agent
+│   └── AppConfig.kt                   # Modo Dual (TV/Móvil), reglas de URL y perfiles User-Agent
 ├── engine/
 │   ├── GeckoEngineManager.kt          # GeckoRuntime, ajustes globales y limpieza StorageController
 │   ├── WebExtensionManager.kt         # Registro/verificación automática de uBlock Origin (ensureBuiltIn)
-│   └── YouTubeTvSessionController.kt  # GeckoSession, UA Smart TV, permisos autoplay/EME y MediaSession
+│   └── YouTubeTvSessionController.kt  # GeckoSession adaptativa (TV/Móvil), permisos, fullscreen y MediaSession
 ├── input/
-│   └── RemoteKeyMapper.kt             # Mapeo puro de control remoto, atajos y doble Atrás seguro
+│   └── RemoteKeyMapper.kt             # Mapeo de mando TV, gestos Atrás móviles y doble pulsación segura
 └── ui/
-    ├── MainActivity.kt                # Activity inmersiva Leanback/táctil y ciclo de vida
+    ├── MainActivity.kt                # Activity inmersiva/adaptativa, orientación y ciclo de vida
     ├── QuickMenuController.kt         # Menú rápido navegable por D-Pad y toque
     ├── NetworkMonitor.kt              # Detección reactiva de red y reconexión automática
     └── UiState.kt                     # Modelos de estado de UI y extensión
@@ -95,13 +102,13 @@ app/src/main/java/com/wtube/tv/
 - **JDK 17+** (probado con JDK 25 y Gradle `9.4.1` / AGP `9.2.1`)
 
 ### Integración automática de uBlock Origin
-No es necesario descargar ni extraer manualmente el `.xpi` si cuentas con acceso a internet:
+No hace falta descargar ni extraer manualmente el `.xpi` si cuentas con acceso a internet:
 - La tarea Gradle `prepareUBlockExtension` en [app/build.gradle.kts](app/build.gradle.kts) descarga automáticamente el `.xpi` firmado oficial de [`gorhill/uBlock`](https://github.com/gorhill/uBlock/releases) (`1.77.4`) y lo extrae en los assets generados (conservando `_locales/` mediante `ignoreAssetsPattern`).
 - **Compilación offline / versión personalizada:** coloca tu archivo `.xpi` en `extensions/ublock_origin.xpi` y Gradle lo usará automáticamente.
 
 ### Comandos
 ```bash
-# Ejecutar pruebas unitarias y generar APK debug
+# Ejecutar pruebas unitarias y generar APKs debug
 ./gradlew testDebugUnitTest assembleDebug
 
 # Generar APKs release optimizados (por ABI + universal)

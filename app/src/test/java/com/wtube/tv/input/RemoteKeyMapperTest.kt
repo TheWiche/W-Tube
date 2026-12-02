@@ -52,11 +52,10 @@ class RemoteKeyMapperTest {
     }
 
     @Test
-    fun `double back on home screen triggers exit only within time window`() {
+    fun `double back on TV home screen triggers exit only within time window`() {
         var now = 5000L
         val mapper = RemoteKeyMapper(clockMs = { now }, backExitWindowMs = 2000L)
 
-        // First Back on home -> hint + Escape
         mapper.mapKey(
             KeyInput(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN),
             isOverlayActive = false,
@@ -73,9 +72,8 @@ class RemoteKeyMapperTest {
             canNavigateBrowserBack = false,
             mediaBridge = null
         )
-        assertEquals(KeyDecision.ShowExitHintAndForwardEscape, firstUp)
+        assertEquals(KeyDecision.ShowExitHint(sendEscapeToWeb = true), firstUp)
 
-        // Second Back after window expired -> still hint, does not exit
         now += 2500L
         mapper.mapKey(
             KeyInput(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN),
@@ -93,9 +91,8 @@ class RemoteKeyMapperTest {
             canNavigateBrowserBack = false,
             mediaBridge = null
         )
-        assertEquals(KeyDecision.ShowExitHintAndForwardEscape, expiredUp)
+        assertEquals(KeyDecision.ShowExitHint(sendEscapeToWeb = true), expiredUp)
 
-        // Third Back quickly within window -> exits cleanly
         now += 600L
         mapper.mapKey(
             KeyInput(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN),
@@ -114,6 +111,56 @@ class RemoteKeyMapperTest {
             mediaBridge = null
         )
         assertEquals(KeyDecision.ExitApp, secondUp)
+    }
+
+    @Test
+    fun `mobile mode back exits html5 fullscreen first then browser history then double back`() {
+        var now = 1000L
+        val mapper = RemoteKeyMapper(clockMs = { now }, backExitWindowMs = 2000L)
+
+        // 1. In fullscreen video -> exit fullscreen
+        assertEquals(
+            KeyDecision.ExitHtml5Fullscreen,
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = true,
+                isOnHomeScreen = false,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = true
+            )
+        )
+
+        // 2. With browser history -> go back
+        assertEquals(
+            KeyDecision.BrowserBack,
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = false,
+                isOnHomeScreen = false,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = true
+            )
+        )
+
+        // 3. On mobile home without history -> first back shows hint without Escape, second exits
+        assertEquals(
+            KeyDecision.ShowExitHint(sendEscapeToWeb = false),
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = false,
+                isOnHomeScreen = true,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = false
+            )
+        )
+
+        now += 500L
+        assertEquals(
+            KeyDecision.ExitApp,
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = false,
+                isOnHomeScreen = true,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = false
+            )
+        )
     }
 
     @Test

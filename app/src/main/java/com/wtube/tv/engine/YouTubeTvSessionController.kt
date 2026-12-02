@@ -2,6 +2,7 @@ package com.wtube.tv.engine
 
 import android.util.Log
 import com.wtube.tv.config.AppConfig
+import com.wtube.tv.config.EffectiveMode
 import com.wtube.tv.config.UserAgentProfile
 import com.wtube.tv.ui.BrowserUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,19 +17,24 @@ import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebRequestError
 
 /**
- * Controls the dedicated YouTube TV GeckoSession, enforcing the Smart TV User-Agent,
- * full-screen Leanback display mode, persistent login state, hardware playback permissions,
- * and UI/error state mapping.
+ * Controls the dedicated YouTube GeckoSession in either TV (Leanback) or Mobile mode,
+ * handling User-Agent, viewport, persistent login state, autoplay/EME permissions,
+ * HTML5 video fullscreen, and UI/error state mapping.
  */
 class YouTubeTvSessionController(
     private val engineManager: GeckoEngineManager,
     private val appConfig: AppConfig,
-    private val onExitRequestedByPage: () -> Unit
+    initialMode: EffectiveMode,
+    private val onExitRequestedByPage: () -> Unit,
+    private val onHtml5FullscreenChanged: (Boolean) -> Unit
 ) {
     private val _uiState = MutableStateFlow<BrowserUiState>(BrowserUiState.Loading())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
-    private val _currentUrl = MutableStateFlow(AppConfig.YOUTUBE_TV_URL)
+    private val _effectiveMode = MutableStateFlow(initialMode)
+    val effectiveMode: StateFlow<EffectiveMode> = _effectiveMode.asStateFlow()
+
+    private val _currentUrl = MutableStateFlow(AppConfig.targetUrlFor(initialMode))
     val currentUrl: StateFlow<String> = _currentUrl.asStateFlow()
 
     private var session: GeckoSession? = null
@@ -37,6 +43,7 @@ class YouTubeTvSessionController(
     private var canGoBack: Boolean = false
     private var hasPendingLoadError: Boolean = false
     private var isFirstPaintDone: Boolean = false
+    private var isHtml5Fullscreen: Boolean = false
     private var lastStartedUrl: String? = null
 
     fun attachToView(geckoView: GeckoView) {
@@ -48,14 +55,15 @@ class YouTubeTvSessionController(
         engineManager.webExtensionManager.setActiveSession(currentSession, true)
     }
 
-    fun loadYouTubeTv() {
+    fun loadHomeUrl() {
+        val targetUrl = AppConfig.targetUrlFor(_effectiveMode.value)
         val targetSession = session ?: createAndOpenSession().also {
             session = it
             attachedView?.setSession(it)
         }
         hasPendingLoadError = false
         _uiState.value = BrowserUiState.Loading(progressPercent = 15, statusMessage = null)
-        targetSession.loadUri(AppConfig.YOUTUBE_TV_URL)
+        targetSession.loadUri(targetUrl)
     }
 
     fun reload(bypassCache: Boolean = false) {
@@ -68,16 +76,38 @@ class YouTubeTvSessionController(
             GeckoSession.LOAD_FLAGS_NONE
         }
         if (_currentUrl.value.isBlank()) {
-            current.loadUri(AppConfig.YOUTUBE_TV_URL)
+            current.loadUri(AppConfig.targetUrlFor(_effectiveMode.value))
         } else {
             current.reload(flags)
         }
     }
 
+    fun switchEffectiveMode(newMode: EffectiveMode) {
+        if (_effectiveMode.value == newMode) return
+        _effectiveMode.value = newMode
+        isHtml5Fullscreen = false
+        onHtml5FullscreenChanged(false)
+        isFirstPaintDone = false
+        canGoBack = false
+        lastStartedUrl = null
+        _currentUrl.value = AppConfig.targetUrlFor(newMode)
+
+        // Recreate GeckoSession so viewportMode, displayMode, and userAgentMode take clean effect.
+        attachedView?.releaseSession()
+        session?.close()
+        session = null
+        activeMediaSession = null
+
+        attachedView?.let { attachToView(it) }
+        loadHomeUrl()
+    }
+
     fun applyUserAgentProfile(profile: UserAgentProfile) {
         appConfig.activeUserAgentProfile = profile
-        session?.settings?.userAgentOverride = profile.userAgent
-        loadYouTubeTv()
+        if (_effectiveMode.value == EffectiveMode.TV) {
+            session?.settings?.userAgentOverride = profile.userAgent
+            loadHomeUrl()
+        }
     }
 
     fun onResume() {
@@ -110,20 +140,20 @@ class YouTubeTvSessionController(
         session?.goBack()
     }
 
-    fun isOnHomeScreen(): Boolean = AppConfig.isYouTubeTvHomeUrl(_currentUrl.value)
+    fun isInHtml5Fullscreen(): Boolean = isHtml5Fullscreen
 
-    fun isInExternalWebFlow(): Boolean = AppConfig.isExternalWebFlowUrl(_currentUrl.value)
+    fun exitHtml5Fullscreen() {
+        session?.exitFullScreen()
+    }
+
+    fun isOnHomeScreen(): Boolean = AppConfig.isHomeScreenUrl(_currentUrl.value, _effectiveMode.value)
+
+    fun isInExternalWebFlow(): Boolean =
+        AppConfig.isExternalWebFlowUrl(_currentUrl.value, _effectiveMode.value)
 
     fun showOfflineError(reason: String, failingUrl: String? = _currentUrl.value) {
         hasPendingLoadError = true
         _uiState.value = BrowserUiState.OfflineError(reason = reason, failingUrl = failingUrl)
-    }
-
-    fun handleMediaPlayPause(): Boolean {
-        val ms = activeMediaSession ?: return false
-        if (!ms.isActive) return false
-        // MediaSession does not expose isPlaying directly; toggle handled via JS fallback if needed
-        return false
     }
 
     fun handleMediaPlay(): Boolean {
@@ -176,17 +206,26 @@ class YouTubeTvSessionController(
     }
 
     private fun createAndOpenSession(): GeckoSession {
-        val settings = GeckoSessionSettings.Builder()
+        val mode = _effectiveMode.value
+        val builder = GeckoSessionSettings.Builder()
             .usePrivateMode(false)
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
-            .userAgentOverride(appConfig.activeUserAgentProfile.userAgent)
-            .displayMode(GeckoSessionSettings.DISPLAY_MODE_FULLSCREEN)
-            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
             .suspendMediaWhenInactive(true)
             .allowJavascript(true)
-            .build()
 
-        return GeckoSession(settings).apply {
+        if (mode == EffectiveMode.TV) {
+            builder
+                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+                .userAgentOverride(appConfig.activeUserAgentProfile.userAgent)
+                .displayMode(GeckoSessionSettings.DISPLAY_MODE_FULLSCREEN)
+                .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
+        } else {
+            builder
+                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
+                .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+        }
+
+        return GeckoSession(builder.build()).apply {
             navigationDelegate = createNavigationDelegate()
             progressDelegate = createProgressDelegate()
             contentDelegate = createContentDelegate()
@@ -205,7 +244,7 @@ class YouTubeTvSessionController(
         ) {
             if (!url.isNullOrBlank() && url != "about:blank") {
                 _currentUrl.value = url
-                if (AppConfig.shouldRedirectToYouTubeTv(url)) {
+                if (AppConfig.shouldRedirectToYouTubeTv(url, _effectiveMode.value)) {
                     Log.i(TAG, "Redirecting non-TV YouTube URL back to /tv: $url")
                     session.loadUri(AppConfig.YOUTUBE_TV_URL)
                 }
@@ -226,7 +265,7 @@ class YouTubeTvSessionController(
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
             if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NONE &&
-                AppConfig.shouldRedirectToYouTubeTv(uri)
+                AppConfig.shouldRedirectToYouTubeTv(uri, _effectiveMode.value)
             ) {
                 Log.i(TAG, "Intercepted redirect to desktop/mobile YouTube, forcing /tv")
                 session.loadUri(AppConfig.YOUTUBE_TV_URL)
@@ -256,15 +295,14 @@ class YouTubeTvSessionController(
                 reason = mapErrorMessage(error),
                 failingUrl = uri
             )
-            // Returning null prevents Gecko from rendering its default error page underneath our TV UI
             return GeckoResult.fromValue(null)
         }
     }
 
     private fun createProgressDelegate() = object : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
-            lastStartedUrl = url
             if (url == "about:blank") return
+            lastStartedUrl = url
             hasPendingLoadError = false
             if (!isFirstPaintDone) {
                 _uiState.value = BrowserUiState.Loading(progressPercent = 25)
@@ -272,10 +310,10 @@ class YouTubeTvSessionController(
         }
 
         override fun onProgressChange(session: GeckoSession, progress: Int) {
-            if (lastStartedUrl.isNullOrBlank() || lastStartedUrl == "about:blank") return
+            if (lastStartedUrl.isNullOrBlank()) return
             if (!isFirstPaintDone && !hasPendingLoadError && _uiState.value is BrowserUiState.Loading) {
                 _uiState.value = BrowserUiState.Loading(progressPercent = progress.coerceIn(10, 95))
-                if (progress >= 95) {
+                if (progress >= 80) {
                     isFirstPaintDone = true
                     _uiState.value = BrowserUiState.Ready
                 }
@@ -283,7 +321,7 @@ class YouTubeTvSessionController(
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
-            if (lastStartedUrl.isNullOrBlank() || lastStartedUrl == "about:blank") return
+            if (lastStartedUrl.isNullOrBlank()) return
             if (success && !hasPendingLoadError) {
                 isFirstPaintDone = true
                 _uiState.value = BrowserUiState.Ready
@@ -292,12 +330,25 @@ class YouTubeTvSessionController(
     }
 
     private fun createContentDelegate() = object : GeckoSession.ContentDelegate {
-        override fun onFirstContentfulPaint(session: GeckoSession) {
-            if (lastStartedUrl.isNullOrBlank() || lastStartedUrl == "about:blank") return
+        override fun onFirstComposite(session: GeckoSession) {
+            if (lastStartedUrl.isNullOrBlank()) return
             if (!hasPendingLoadError) {
                 isFirstPaintDone = true
                 _uiState.value = BrowserUiState.Ready
             }
+        }
+
+        override fun onFirstContentfulPaint(session: GeckoSession) {
+            if (lastStartedUrl.isNullOrBlank()) return
+            if (!hasPendingLoadError) {
+                isFirstPaintDone = true
+                _uiState.value = BrowserUiState.Ready
+            }
+        }
+
+        override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+            isHtml5Fullscreen = fullScreen
+            onHtml5FullscreenChanged(fullScreen)
         }
 
         override fun onCloseRequest(session: GeckoSession) {
@@ -350,11 +401,13 @@ class YouTubeTvSessionController(
 
     private fun recoverCrashedSession() {
         isFirstPaintDone = false
+        isHtml5Fullscreen = false
+        onHtml5FullscreenChanged(false)
         attachedView?.releaseSession()
         session?.close()
         session = null
         attachedView?.let { attachToView(it) }
-        loadYouTubeTv()
+        loadHomeUrl()
     }
 
     private fun mapErrorMessage(error: WebRequestError): String {
@@ -365,13 +418,13 @@ class YouTubeTvSessionController(
             WebRequestError.ERROR_NET_TIMEOUT,
             WebRequestError.ERROR_NET_INTERRUPT,
             WebRequestError.ERROR_NET_RESET -> {
-                "No se pudo conectar con YouTube TV. Verifica tu conexión Wi-Fi o cable Ethernet."
+                "No se pudo conectar con YouTube. Verifica tu conexión Wi-Fi o datos."
             }
             WebRequestError.ERROR_SECURITY_SSL,
             WebRequestError.ERROR_SECURITY_BAD_CERT -> {
-                "Error de certificado seguro al conectar con YouTube. Verifica la fecha y hora del televisor."
+                "Error de certificado seguro al conectar con YouTube. Verifica la fecha y hora del dispositivo."
             }
-            else -> "No fue posible cargar YouTube TV (código ${error.code})."
+            else -> "No fue posible cargar YouTube (código ${error.code})."
         }
     }
 
