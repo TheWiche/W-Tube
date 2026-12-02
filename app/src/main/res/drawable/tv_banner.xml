@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Dark high-contrast TV card background -->
+    <path
+        android:fillColor="#0D0D12"
+        android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+
+    <!-- Subtle top-right crimson glow accent -->
+    <path
+        android:fillColor="#26E62117"
+        android:pathData="M180,0 L320,0 L320,180 L235,180 Z" />
+
+    <!-- Play rounded pill -->
+    <path
+        android:fillColor="#E62117"
+        android:pathData="M62,56 L128,56 Q142,56 142,70 L142,110 Q142,124 128,124 L62,124 Q48,124 48,110 L48,70 Q48,56 62,56 Z" />
+
+    <!-- White play triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M85,73 L85,107 L115,90 Z" />
+
+    <!-- W-Tube geometric mark / TV bar -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M164,70 L174,70 L182,99 L190,76 L198,76 L206,99 L214,70 L224,70 L211,110 L201,110 L194,89 L187,110 L177,110 Z" />
+
+    <!-- TV subtitle bar -->
+    <path
+        android:fillColor="#9CA3AF"
+        android:pathData="M236,80 L272,80 L272,86 L257,86 L257,110 L251,110 L251,86 L236,86 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M164,120 L272,120 L272,124 L164,124 Z" />
+</vector>
