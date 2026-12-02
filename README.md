@@ -35,16 +35,16 @@ GeckoView embebe el motor completo de Firefox (`.so` nativos), por lo que las co
 
 Elige la compilación adecuada para tu dispositivo desde la sección [Releases](../../releases):
 
-| Archivo (`v1.2.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
+| Archivo (`v1.3.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-v1.2.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
-| `wtube-v1.2.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | **Recomendado para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
-| `wtube-v1.2.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
-| `wtube-v1.2.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
+| `wtube-v1.3.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
+| `wtube-v1.3.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | **Recomendado para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-v1.3.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-v1.3.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
 
 > **Instalación rápida por ADB:**
 > ```bash
-> adb install -r wtube-v1.2.0-arm64-v8a-release.apk
+> adb install -r wtube-v1.3.0-arm64-v8a-release.apk
 > ```
 
 ---

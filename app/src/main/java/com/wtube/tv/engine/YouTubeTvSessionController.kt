@@ -313,10 +313,6 @@ class YouTubeTvSessionController(
             if (lastStartedUrl.isNullOrBlank()) return
             if (!isFirstPaintDone && !hasPendingLoadError && _uiState.value is BrowserUiState.Loading) {
                 _uiState.value = BrowserUiState.Loading(progressPercent = progress.coerceIn(10, 95))
-                if (progress >= 80) {
-                    isFirstPaintDone = true
-                    _uiState.value = BrowserUiState.Ready
-                }
             }
         }
 
