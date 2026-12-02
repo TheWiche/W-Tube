@@ -14,9 +14,12 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.wtube.lite.BuildConfig
 import com.wtube.lite.adblock.AdblockRustEngine
 import com.wtube.lite.adblock.FilterListRepository
 import com.wtube.lite.adblock.YouTubeAdGuardScript
@@ -69,9 +72,21 @@ class LiteWebViewController(
 
         applyWebSettings(targetWebView, _effectiveMode.value)
         installDocumentStartGuard(targetWebView)
+        installServiceWorkerFilter()
 
         targetWebView.webViewClient = createWebViewClient()
         targetWebView.webChromeClient = createWebChromeClient()
+    }
+
+    private fun installServiceWorkerFilter() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) return
+        ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+            object : ServiceWorkerClientCompat() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    return interceptWithAdblock(request)
+                }
+            }
+        )
     }
 
     fun loadHomeUrl() {
@@ -209,6 +224,9 @@ class LiteWebViewController(
     }
 
     private fun installDocumentStartGuard(wv: WebView) {
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
         val css = adblockEngine?.cosmeticCssFor("https://www.youtube.com/").orEmpty()
         val script = YouTubeAdGuardScript.buildDocumentStartScript(css)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -283,30 +301,98 @@ class LiteWebViewController(
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest
-        ): WebResourceResponse? {
-            val engine = adblockEngine ?: return null
-            val url = request.url.toString()
-            if (url.startsWith("data:") || url.startsWith("blob:")) return null
+        ): WebResourceResponse? = interceptWithAdblock(request)
+    }
 
-            val sourceUrl = request.requestHeaders["Referer"] ?: _currentUrl.value
-            val reqType = inferRequestType(url, request)
-            val method = request.method ?: "GET"
+    private fun interceptWithAdblock(request: WebResourceRequest): WebResourceResponse? {
+        val engine = adblockEngine ?: return null
+        val url = request.url.toString()
+        if (url.startsWith("data:") || url.startsWith("blob:")) return null
 
-            if (engine.shouldBlock(url, sourceUrl, reqType, method)) {
-                return WebResourceResponse(
+        val sourceUrl = request.requestHeaders["Referer"] ?: _currentUrl.value
+        val reqType = inferRequestType(url, request)
+        val method = request.method ?: "GET"
+
+        if (!engine.shouldBlock(url, sourceUrl, reqType, method)) {
+            return null
+        }
+
+        val origin = request.requestHeaders["Origin"]
+        val requestedHeaders = request.requestHeaders["Access-Control-Request-Headers"]
+            ?: "Content-Type, Authorization, X-Goog-Visitor-Id, X-Goog-AuthUser, X-YouTube-Client-Name, X-YouTube-Client-Version, X-Origin, Range"
+        val headers = buildMap {
+            put("Access-Control-Allow-Origin", origin ?: "*")
+            if (origin != null) {
+                put("Access-Control-Allow-Credentials", "true")
+            }
+            put("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            put("Access-Control-Allow-Headers", requestedHeaders)
+            put("Cache-Control", "no-store")
+        }
+
+        if (method.equals("OPTIONS", ignoreCase = true)) {
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                200,
+                "OK",
+                headers,
+                ByteArrayInputStream(ByteArray(0))
+            )
+        }
+
+        val lower = url.lowercase()
+        return when {
+            reqType == "script" || lower.endsWith(".js") -> {
+                val jsBody = if (lower.contains("ad_status.js")) {
+                    "window.google_ad_status = 1;"
+                } else {
+                    "/* blocked */"
+                }
+                WebResourceResponse(
+                    "application/javascript",
+                    "utf-8",
+                    200,
+                    "OK",
+                    headers,
+                    ByteArrayInputStream(jsBody.toByteArray(Charsets.UTF_8))
+                )
+            }
+            reqType == "xhr" ||
+                lower.contains("/youtubei/") ||
+                lower.contains("/get_midroll_info") ||
+                lower.contains("/pagead/") ||
+                lower.contains("/ptracking") ||
+                lower.contains("/api/stats/") -> {
+                WebResourceResponse(
+                    "application/json",
+                    "utf-8",
+                    200,
+                    "OK",
+                    headers,
+                    ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8))
+                )
+            }
+            else -> {
+                WebResourceResponse(
                     "text/plain",
                     "utf-8",
-                    204,
-                    "No Content",
-                    emptyMap(),
+                    200,
+                    "OK",
+                    headers,
                     ByteArrayInputStream(ByteArray(0))
                 )
             }
-            return null
         }
     }
 
+    private val transparentPoster: Bitmap by lazy {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    }
+
     private fun createWebChromeClient() = object : WebChromeClient() {
+        override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
             if (!firstLoadCompleted && !hasPendingError && _uiState.value is BrowserUiState.Loading) {
                 _uiState.value = BrowserUiState.Loading(progressPercent = newProgress.coerceIn(10, 95))
@@ -331,12 +417,14 @@ class LiteWebViewController(
     private fun inferRequestType(url: String, request: WebResourceRequest): String {
         if (request.isForMainFrame) return "document"
         val lower = url.lowercase()
+        val dest = request.requestHeaders["Sec-Fetch-Dest"]?.lowercase().orEmpty()
+        val mode = request.requestHeaders["Sec-Fetch-Mode"]?.lowercase().orEmpty()
         val accept = request.requestHeaders["Accept"]?.lowercase().orEmpty()
         return when {
-            lower.endsWith(".js") || accept.contains("javascript") -> "script"
-            lower.endsWith(".css") || accept.contains("text/css") -> "stylesheet"
-            accept.contains("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".webp") -> "image"
-            lower.contains("/youtubei/") || lower.contains("/api/") -> "xhr"
+            dest == "script" || lower.endsWith(".js") || lower.contains(".js?") || accept.contains("javascript") -> "script"
+            dest == "style" || lower.endsWith(".css") || accept.contains("text/css") -> "stylesheet"
+            dest == "image" || accept.contains("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".webp") -> "image"
+            mode == "cors" || dest == "empty" || lower.contains("/youtubei/") || lower.contains("/api/") || lower.contains("/pagead/") || lower.contains("initplayback") -> "xhr"
             else -> "other"
         }
     }

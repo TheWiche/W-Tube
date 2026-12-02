@@ -2,8 +2,10 @@ package com.wtube.lite.adblock
 
 /**
  * Generates the document_start script injected natively via WebViewCompat.addDocumentStartJavaScript.
- * Strips ad payloads from YouTube player JSON (preventing pre-roll ads and black-screen timeouts),
- * applies cosmetic CSS rules computed by adblock-rust, and handles residual ad-slot skipping.
+ * - Disables software AV1 (av01) negotiation so older TV Boxes & phones use hardware H.264/VP9 immediately
+ * - Strips ad payloads from YouTube player/get_watch/next JSON (preventing ad-wait black screens)
+ * - Returns fast valid 200 JSON stubs for blocked ad telemetry/ad_break calls
+ * - Applies cosmetic CSS rules computed by adblock-rust and skips any residual ad slot
  */
 object YouTubeAdGuardScript {
 
@@ -18,6 +20,40 @@ object YouTubeAdGuardScript {
             (function() {
               if (window.__wtubeLiteAdGuardInstalled) return;
               window.__wtubeLiteAdGuardInstalled = true;
+
+              // 0. Prefer hardware-accelerated H.264 / VP9 over CPU AV1 (av01) to prevent
+              //    long black-screen startup delays and stuttering on older TV Boxes & mobile WebViews.
+              function isAv1Mime(mime) {
+                if (!mime || typeof mime !== "string") return false;
+                const m = mime.toLowerCase();
+                return m.indexOf("av01") !== -1 || m.indexOf("video/av1") !== -1;
+              }
+              try {
+                if (typeof MediaSource !== "undefined" && typeof MediaSource.isTypeSupported === "function") {
+                  const origIsType = MediaSource.isTypeSupported.bind(MediaSource);
+                  MediaSource.isTypeSupported = function(mime) {
+                    if (isAv1Mime(mime)) return false;
+                    return origIsType(mime);
+                  };
+                }
+                if (typeof HTMLMediaElement !== "undefined" && HTMLMediaElement.prototype.canPlayType) {
+                  const origCanPlay = HTMLMediaElement.prototype.canPlayType;
+                  HTMLMediaElement.prototype.canPlayType = function(mime) {
+                    if (isAv1Mime(mime)) return "";
+                    return origCanPlay.call(this, mime);
+                  };
+                }
+                if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.decodingInfo === "function") {
+                  const origDecodingInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+                  navigator.mediaCapabilities.decodingInfo = function(config) {
+                    const contentType = config && config.video && config.video.contentType;
+                    if (isAv1Mime(contentType)) {
+                      return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+                    }
+                    return origDecodingInfo(config);
+                  };
+                }
+              } catch (_) {}
 
               const AD_KEYS = new Set([
                 "adPlacements",
@@ -40,8 +76,28 @@ object YouTubeAdGuardScript {
                 "sparkleCardRenderer"
               ]);
 
+              function isWatchPayloadUrl(url) {
+                return !!url && (
+                  url.indexOf("/youtubei/v1/player") !== -1 ||
+                  url.indexOf("/youtubei/v1/get_watch") !== -1 ||
+                  url.indexOf("/youtubei/v1/next") !== -1
+                );
+              }
+
+              function isAdFetchUrl(url) {
+                return !!url && (
+                  url.indexOf("/pagead/") !== -1 ||
+                  url.indexOf("/api/stats/ads") !== -1 ||
+                  url.indexOf("/ptracking") !== -1 ||
+                  url.indexOf("/get_midroll_info") !== -1 ||
+                  url.indexOf("/measurement/") !== -1 ||
+                  url.indexOf("/youtubei/v1/player/ad_break") !== -1 ||
+                  url.indexOf("/youtubei/v1/ad") !== -1
+                );
+              }
+
               function stripAdsDeep(node, depth) {
-                if (!node || typeof node !== "object" || depth > 12) return node;
+                if (!node || typeof node !== "object" || depth > 14) return node;
                 if (Array.isArray(node)) {
                   const out = [];
                   for (let i = 0; i < node.length; i++) {
@@ -72,25 +128,66 @@ object YouTubeAdGuardScript {
                 return node;
               }
 
-              // 1. Intercept JSON.parse for ytInitialPlayerResponse / inline scripts
+              function maybeStripParsed(parsed) {
+                if (!parsed || typeof parsed !== "object") return parsed;
+                if (Array.isArray(parsed)) {
+                  if (parsed.length <= 16) {
+                    for (let i = 0; i < parsed.length; i++) {
+                      const el = parsed[i];
+                      if (el && typeof el === "object" &&
+                          (el.playerResponse || el.adPlacements || el.playerAds || el.adSlots || el.streamingData)) {
+                        return stripAdsDeep(parsed, 0);
+                      }
+                    }
+                  }
+                  return parsed;
+                }
+                if (parsed.adPlacements || parsed.playerAds || parsed.adSlots ||
+                    parsed.streamingData || parsed.playerResponse || parsed.adBreakHeartbeatParams) {
+                  return stripAdsDeep(parsed, 0);
+                }
+                return parsed;
+              }
+
               const origJsonParse = JSON.parse;
+              function cleanRawResponseText(raw) {
+                if (!raw || typeof raw !== "string") return raw;
+                if (raw.indexOf("adPlacements") === -1 &&
+                    raw.indexOf("playerAds") === -1 &&
+                    raw.indexOf("adSlots") === -1 &&
+                    raw.indexOf("adBreakHeartbeatParams") === -1) {
+                  return raw;
+                }
+                const prefix = raw.startsWith(")]}'") ? ")]}'" : "";
+                const jsonText = prefix ? raw.slice(prefix.length) : raw;
+                try {
+                  const parsed = origJsonParse(jsonText);
+                  return prefix + JSON.stringify(stripAdsDeep(parsed, 0));
+                } catch (_) {
+                  // Fallback for chunked/multipart /get_watch responses: rename ad keys cleanly in-place
+                  return raw.replace(
+                    /"(adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakServiceRenderer|instreamAdBreakRenderer)"\s*:/g,
+                    '"__wt_no_ad_$1":'
+                  );
+                }
+              }
+
+              // 1. Intercept JSON.parse for ytInitialPlayerResponse / inline scripts / get_watch chunks
               JSON.parse = function(text, reviver) {
                 const parsed = origJsonParse.call(this, text, reviver);
                 try {
-                  if (parsed && typeof parsed === "object" &&
-                      (parsed.adPlacements || parsed.playerAds || parsed.adSlots || parsed.streamingData)) {
-                    stripAdsDeep(parsed, 0);
-                  }
-                } catch (_) {}
-                return parsed;
+                  return maybeStripParsed(parsed);
+                } catch (_) {
+                  return parsed;
+                }
               };
 
-              // 2. Intercept Response.prototype.json and fetch() for /youtubei/v1/player & /next
+              // 2. Intercept Response.prototype.json and Response.prototype.text
               const origRespJson = Response.prototype.json;
               Response.prototype.json = function() {
                 const url = this.url || "";
                 const promise = origRespJson.call(this);
-                if (url.indexOf("/youtubei/v1/player") !== -1 || url.indexOf("/youtubei/v1/next") !== -1) {
+                if (isWatchPayloadUrl(url)) {
                   return promise.then(function(data) {
                     try { return stripAdsDeep(data, 0); } catch (_) { return data; }
                   });
@@ -98,35 +195,52 @@ object YouTubeAdGuardScript {
                 return promise;
               };
 
+              const origRespText = Response.prototype.text;
+              Response.prototype.text = function() {
+                const url = this.url || "";
+                const promise = origRespText.call(this);
+                if (isWatchPayloadUrl(url)) {
+                  return promise.then(function(raw) {
+                    try { return cleanRawResponseText(raw); } catch (_) { return raw; }
+                  });
+                }
+                return promise;
+              };
+
+              // 3. Intercept fetch() for ad endpoints (instant valid 200 {}) & player payloads
               const origFetch = window.fetch;
               if (typeof origFetch === "function") {
                 window.fetch = function(input, init) {
                   const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
-                  if (reqUrl.indexOf("/pagead/") !== -1 ||
-                      reqUrl.indexOf("/api/stats/ads") !== -1 ||
-                      reqUrl.indexOf("/ptracking") !== -1 ||
-                      reqUrl.indexOf("/youtubei/v1/ad") !== -1) {
-                    return Promise.resolve(new Response("", { status: 204 }));
+                  if (isAdFetchUrl(reqUrl)) {
+                    return Promise.resolve(new Response("{}", {
+                      status: 200,
+                      headers: { "Content-Type": "application/json; charset=utf-8" }
+                    }));
                   }
                   return origFetch.apply(this, arguments).then(function(resp) {
-                    if (reqUrl.indexOf("/youtubei/v1/player") !== -1 ||
-                        reqUrl.indexOf("/youtubei/v1/next") !== -1) {
+                    if (isWatchPayloadUrl(reqUrl) && resp && resp.ok) {
                       try {
                         const clone = resp.clone();
                         return clone.text().then(function(raw) {
                           try {
-                            const prefix = raw.startsWith(")]}'") ? ")]}'" : "";
-                            const jsonText = prefix ? raw.slice(prefix.length) : raw;
-                            const cleaned = stripAdsDeep(origJsonParse(jsonText), 0);
-                            return new Response(prefix + JSON.stringify(cleaned), {
+                            const cleanedText = cleanRawResponseText(raw);
+                            const headers = new Headers(resp.headers);
+                            headers.delete("content-length");
+                            headers.delete("content-encoding");
+                            const rebuilt = new Response(cleanedText, {
                               status: resp.status,
                               statusText: resp.statusText,
-                              headers: resp.headers
+                              headers: headers
                             });
+                            try {
+                              Object.defineProperty(rebuilt, "url", { value: resp.url || reqUrl });
+                            } catch (_) {}
+                            return rebuilt;
                           } catch (_) {
                             return resp;
                           }
-                        });
+                        }).catch(function() { return resp; });
                       } catch (_) {
                         return resp;
                       }
@@ -136,7 +250,7 @@ object YouTubeAdGuardScript {
                 };
               }
 
-              // 3. Intercept XMLHttpRequest for older YouTube TV / Cobalt player paths
+              // 4. Intercept XMLHttpRequest for YouTube TV (kabuki) & legacy player paths
               const origXhrOpen = XMLHttpRequest.prototype.open;
               const origXhrSend = XMLHttpRequest.prototype.send;
               XMLHttpRequest.prototype.open = function(method, url) {
@@ -145,18 +259,23 @@ object YouTubeAdGuardScript {
               };
               XMLHttpRequest.prototype.send = function() {
                 const targetUrl = this.__wtubeUrl || "";
-                if (targetUrl.indexOf("/youtubei/v1/player") !== -1 ||
-                    targetUrl.indexOf("/youtubei/v1/next") !== -1) {
+                if (isWatchPayloadUrl(targetUrl)) {
                   this.addEventListener("readystatechange", function() {
                     if (this.readyState === 4 && this.status >= 200 && this.status < 300) {
                       try {
-                        const raw = this.responseText;
-                        if (raw && (raw.indexOf("adPlacements") !== -1 || raw.indexOf("playerAds") !== -1 || raw.indexOf("adSlots") !== -1)) {
-                          const prefix = raw.startsWith(")]}'") ? ")]}'" : "";
-                          const jsonText = prefix ? raw.slice(prefix.length) : raw;
-                          const cleaned = prefix + JSON.stringify(stripAdsDeep(origJsonParse(jsonText), 0));
-                          Object.defineProperty(this, "responseText", { configurable: true, value: cleaned });
-                          Object.defineProperty(this, "response", { configurable: true, value: cleaned });
+                        const rt = this.responseType || "";
+                        if (rt === "json") {
+                          const obj = this.response;
+                          if (obj && typeof obj === "object") {
+                            stripAdsDeep(obj, 0);
+                          }
+                        } else if (rt === "" || rt === "text") {
+                          const raw = this.responseText;
+                          const cleaned = cleanRawResponseText(raw);
+                          if (cleaned !== raw) {
+                            Object.defineProperty(this, "responseText", { configurable: true, value: cleaned });
+                            Object.defineProperty(this, "response", { configurable: true, value: cleaned });
+                          }
                         }
                       } catch (_) {}
                     }
@@ -165,7 +284,7 @@ object YouTubeAdGuardScript {
                 return origXhrSend.apply(this, arguments);
               };
 
-              // 4. Intercept initial window.ytInitialPlayerResponse assignment
+              // 5. Intercept initial window.ytInitialPlayerResponse assignment
               try {
                 let _ytInitResp = window.ytInitialPlayerResponse;
                 if (_ytInitResp && typeof _ytInitResp === "object") {
@@ -180,7 +299,7 @@ object YouTubeAdGuardScript {
                 });
               } catch (_) {}
 
-              // 5. Inject adblock-rust cosmetic CSS + base YouTube ad selectors
+              // 6. Inject adblock-rust cosmetic CSS + base YouTube ad selectors
               const BASE_CSS = "#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-slot-renderer,ytm-ad-slot-renderer,ytm-mealbar-promo-renderer,ytlr-ad-overlay,[data-ad-slot-id]{display:none!important;visibility:hidden!important;height:0!important;}";
               const RUST_CSS = "$escapedCss";
 
@@ -194,7 +313,7 @@ object YouTubeAdGuardScript {
                 parent.appendChild(style);
               }
 
-              // 6. Instant residual ad-skipper on <video>
+              // 7. Instant residual ad-skipper on <video>
               let mutedByUs = false;
               const SKIP_SELECTORS = [
                 ".ytp-ad-skip-button",
@@ -205,7 +324,7 @@ object YouTubeAdGuardScript {
               ];
               function checkPlayer() {
                 ensureStyles();
-                const player = document.querySelector("#movie_player, .html5-video-player");
+                const player = document.querySelector("#movie_player, #ytlr-player__player-container-player, .html5-video-player");
                 const isAd = player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"));
                 const video = player ? player.querySelector("video") : null;
                 if (isAd && video) {
