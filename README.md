@@ -1,50 +1,63 @@
-# W-Tube
+# W-Tube & W-Tube Lite
 
-**W-Tube** es un navegador dedicado a **YouTube** sin anuncios, construido en **Kotlin** sobre **Mozilla GeckoView** con **uBlock Origin (`1.77.4`)** integrado y activo automáticamente desde el primer inicio.
+**W-Tube** es un navegador dedicado a **YouTube** sin anuncios para **Android TV / Google TV**, **TV Boxes** y **teléfonos/tablets Android**, construido en **Kotlin** con adaptación automática entre modo Smart TV (`youtube.com/tv`) y modo Móvil (`m.youtube.com`).
 
-Se adapta de forma inteligente al dispositivo donde se ejecute:
-- En **Android TV / Google TV:** carga la interfaz oficial de Smart TV (`https://www.youtube.com/tv`) a pantalla completa inmersiva con control remoto nativo.
-- En **teléfonos y tablets Android:** cambia automáticamente a **Modo Móvil** (`https://m.youtube.com`) con scroll táctil fluido, rotación libre, pantalla completa automática al reproducir vídeos y botón táctil discreto para el menú rápido.
+El repositorio incluye **dos ediciones instalables por separado** (incluso lado a lado en el mismo dispositivo):
+
+| Característica | **W-Tube Lite (`com.wtube.lite`)** | **W-Tube (`com.wtube.tv`)** |
+| :--- | :--- | :--- |
+| **Motor web** | **Android System WebView** (usa el WebView del sistema) | **Mozilla GeckoView** (embebido en el APK) |
+| **Bloqueador de anuncios** | **`adblock-rust` nativo (JNI en Rust)** + sanitizador `document_start` | **uBlock Origin (`1.77.4`)** completo + extensión `wtube_adblock` |
+| **Actualización de filtros** | Automática en segundo plano desde **`uAssetsCDN`** (sin mantenimiento manual) | Automática integrada en uBlock Origin |
+| **Tamaño del APK** | **2,88 MB – 7,54 MB** | **~90 MB – 235 MB** |
+| **Consumo de RAM típico** | **~75–80 MB PSS** (ideal para TV Boxes antiguos / 1–2 GB RAM) | Mayor consumo (motor Firefox completo) |
+| **Recomendado para** | **TV Boxes antiguos o con poca RAM** y teléfonos que busquen ligereza | Dispositivos modernos o quienes necesiten uBlock Origin completo |
 
 ---
 
 ## Características principales
 
-- **Bloqueo de anuncios en doble capa (cero anuncios y arranque instantáneo):**
-  - **uBlock Origin (`1.77.4`):** integrado como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) antes de la primera carga, conservando su almacenamiento y actualizando listas entre reinicios.
-  - **W-Tube AdGuard Companion (`wtube-adguard@wtube.tv`):** extensión ligera integrada que limpia al vuelo `adPlacements`, `playerAds` y `adSlots` en las respuestas JSON (`/youtubei/v1/player` y `/next`) vía `webRequest.filterResponseData`, evita demoras/timeouts negros antes de reproducir vídeos y salta o colapsa cualquier anuncio residual en TV y móvil.
+- **Bloqueo de anuncios automático sin mantenimiento manual:**
+  - **En W-Tube Lite (`:lite`):** motor nativo **`adblock-rust`** (`0.13.6`, compilado a `libwtube_adblock.so` sin `single-thread` para filtrado concurrente seguro) con más de **27.000 reglas base integradas** de uBlock que se actualizan automáticamente en segundo plano desde `https://ublockorigin.github.io/uAssetsCDN/` (**>51.000 reglas**) e interceptan peticiones desde `shouldInterceptRequest`. Se combina con un script `document_start` nativo (`WebViewCompat.addDocumentStartJavaScript`) que limpia `adPlacements`, `playerAds` y `adSlots` en JSON de YouTube, inyecta CSS cosmético de `adblock-rust` y salta cualquier anuncio residual.
+  - **En W-Tube (`:app`):** **uBlock Origin (`1.77.4`)** integrado como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) junto con **W-Tube AdGuard Companion (`wtube-adguard@wtube.tv`)** vía `webRequest.filterResponseData`.
 - **Modo Dual Automático (TV / Móvil):**
-  - **Modo TV:** abre `https://www.youtube.com/tv` sin barras ni pestañas, con `User-Agent` de Smart TV configurable (`Samsung Tizen`, `Cobalt Android TV` o `PS4 Leanback`), bloqueo de redirecciones hacia móvil/escritorio y factor de fuente fijo (`1.0x`) para que los botones no se desborden en TV Boxes `720p`/`1080p`.
-  - **Modo Móvil:** abre `https://m.youtube.com` con viewport móvil, desplazamiento táctil nativo, respeto a barras/notch (Android 15+ edge-to-edge), rotación adaptativa y fullscreen automático en horizontal al ampliar un vídeo.
-  - Puedes alternar manualmente entre **`Automático`**, **`Forzar TV`** y **`Forzar Móvil`** desde el **Menú rápido**.
+  - **Modo TV:** abre `https://www.youtube.com/tv` sin barras ni pestañas, con `User-Agent` de Smart TV configurable (`Samsung Tizen`, `Cobalt Android TV` y `PS4 Leanback` en `:app`), bloqueo de redirecciones hacia móvil/escritorio y factor de fuente fijo (`1.0x`) para evitar desbordes en pantallas `720p`/`1080p`.
+  - **Modo Móvil:** abre `https://m.youtube.com` con viewport móvil, desplazamiento táctil nativo, respeto a barras/notch (Android 15+ edge-to-edge), rotación adaptativa y fullscreen automático en horizontal al reproducir vídeos.
+  - Alterna manualmente entre **`Automático`**, **`Forzar TV`** y **`Forzar Móvil`** desde el **Menú rápido**.
 - **Experiencia nativa Android TV (Leanback):**
   - Ícono propio (`W` + botón Play) y banner Leanback (`320×180`) para el launcher de Android TV.
-  - Mapeo dedicado del mando a distancia (`D-Pad Center -> Enter`, botones multimedia conectados a `MediaSession`, y `Atrás -> Escape` interno).
-  - Protección contra cierres accidentales: `Atrás` navega siempre dentro de YouTube (o historial/fullscreen en móvil) y solo sale tras **doble pulsación** en la pantalla principal.
-- **Sesión persistente y reproducción continua:** conserva cookies y almacenamiento local tras iniciar sesión o vincular tu cuenta (`yt.be/activate`), mantiene la pantalla encendida (`FLAG_KEEP_SCREEN_ON`) y habilita aceleración por hardware.
-- **Interfaz mínima y utilidades:**
-  - Pantalla de carga oscura de alto contraste mientras inicializa GeckoView y las extensiones.
-  - Pantalla de error usable con mando a distancia o toque (`Reintentar` / `Menú rápido`) cuando no hay internet, con reconexión automática al recuperar red.
-  - **Menú rápido** compacto de 2 columnas (diseñado para caber sin scroll incluso en TVs `720p`) para recargar, verificar uBlock Origin en vivo, cambiar el modo TV/Móvil, alternar perfil Smart TV, limpiar caché, cerrar sesión o salir.
+  - Mapeo dedicado del mando a distancia (`D-Pad Center -> Enter`, botones multimedia, y `Atrás -> Escape` interno).
+  - Protección contra cierres accidentales: `Atrás` navega siempre dentro de YouTube (o sale de fullscreen / historial atrás en móvil) y solo sale tras **doble pulsación** en la pantalla principal.
+- **Sesión persistente y reproducción continua:** conserva cookies y almacenamiento local tras iniciar sesión o vincular cuenta (`yt.be/activate`), mantiene la pantalla encendida (`FLAG_KEEP_SCREEN_ON`) y habilita aceleración por hardware.
+- **Menú rápido compacto (2 columnas):** diseñado para caber sin scroll incluso en TVs `720p`; muestra en vivo el estado de **`adblock-rust` + versión de WebView** (en Lite) o de **uBlock Origin** (en `:app`), permite forzar actualización de filtros, recargar, cambiar modo TV/Móvil, alternar perfil Smart TV, limpiar caché, cerrar sesión o salir.
 
 ---
 
-## Descargas (Releases) y optimización de tamaño
+## Descargas (Releases)
 
-GeckoView embebe el motor completo de Firefox (`.so` nativos), por lo que las compilaciones **Release** aplican **R8 (`isMinifyEnabled`)**, **Resource Shrinking (`isShrinkResources`)**, **compresión de librerías nativas (`useLegacyPackaging = true`)** y **ABI Splits**, reduciendo el tamaño en más de un **82%** frente a un APK universal sin comprimir (~510 MB).
+Elige la edición y compilación adecuada para tu dispositivo en la sección [Releases](../../releases):
 
-Elige la compilación adecuada para tu dispositivo desde la sección [Releases](../../releases):
+### W-Tube Lite (`WebView + adblock-rust`) — Recomendado para TV Boxes antiguos / poca RAM
+
+| Archivo (`v1.0.0-lite`) | Arquitectura | Tamaño | Dispositivos recomendados |
+| :--- | :--- | :---: | :--- |
+| `wtube-lite-v1.0.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **2,88 MB** | **Ideal para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-lite-v1.0.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **3,42 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits y teléfonos/tablets Android modernos. |
+| `wtube-lite-v1.0.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **3,75 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-lite-v1.0.0-universal-release.apk` | **Todas las ABIs** | **7,54 MB** | Úsalo si no conoces la arquitectura de tu dispositivo. |
+
+### W-Tube (`GeckoView + uBlock Origin`) — Edición completa
 
 | Archivo (`v1.3.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-v1.3.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
-| `wtube-v1.3.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | **Recomendado para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-v1.3.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | Android TV / Google TV y móviles de 64 bits con uBlock Origin completo. |
+| `wtube-v1.3.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | Dispositivos ARM de 32 bits. |
 | `wtube-v1.3.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
 | `wtube-v1.3.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
 
 > **Instalación rápida por ADB:**
 > ```bash
-> adb install -r wtube-v1.3.0-arm64-v8a-release.apk
+> adb install -r wtube-lite-v1.0.0-armeabi-v7a-release.apk
 > ```
 
 ---
@@ -55,8 +68,8 @@ Elige la compilación adecuada para tu dispositivo desde la sección [Releases](
 | :--- | :--- | :--- |
 | **Interfaz cargada por defecto** | `youtube.com/tv` (Smart TV) | `m.youtube.com` (Táctil móvil) |
 | **Orientación** | Fija en horizontal (`16:9`) | Libre (pasa a horizontal al ampliar vídeo) |
-| **Bloqueo de anuncios** | uBlock Origin automático | uBlock Origin automático |
-| **Acceso al Menú rápido** | Tecla `Menú`, `Ajustes` o pulsación larga en `Atrás` | Botón discreto `Menú rápido` (esquina inferior derecha) |
+| **Bloqueo de anuncios** | Automático (`adblock-rust` en Lite / `uBlock Origin` en `:app`) | Automático |
+| **Acceso al Menú rápido** | Tecla `Menú`, `Ajustes` o pulsación larga en `Atrás` | Botón discreto `Menú rápido` (borde derecho) |
 | **Botón Atrás** | Envía `Escape` dentro de YouTube TV; doble pulsación en Home para salir | Sale de fullscreen → historial atrás → doble pulsación en Home para salir |
 
 *(Si conectas una tablet a un monitor/TV o usas un mando Bluetooth, puedes elegir `Forzar TV` desde el Menú rápido para usar la interfaz `youtube.com/tv`).*
@@ -71,28 +84,32 @@ Elige la compilación adecuada para tu dispositivo desde la sección [Releases](
 | **OK / Enter (`DPAD_CENTER`)** | Seleccionar elemento (`Enter` en YouTube TV) |
 | **Atrás (pulsación corta)** | Retrocede dentro de YouTube TV (cerrar reproductor, menús o volver en flujo de login). En la pantalla principal solicita **doble pulsación** para salir |
 | **Atrás (pulsación larga) / Menú / Ajustes** | Abre o cierra el **Menú rápido** |
-| **Play / Pause / Stop / Siguiente / Anterior / Avance / Retroceso** | Control directo vía `MediaSession` y atajos nativos de YouTube TV |
+| **Play / Pause / Stop / Siguiente / Anterior / Avance / Retroceso** | Control directo de reproducción |
 
 ---
 
 ## Arquitectura del proyecto
 
 ```text
-app/src/main/java/com/wtube/tv/
-├── WTubeApplication.kt                # Singletons de configuración y motor Gecko
-├── config/
-│   └── AppConfig.kt                   # Modo Dual (TV/Móvil), reglas de URL y perfiles User-Agent
-├── engine/
-│   ├── GeckoEngineManager.kt          # GeckoRuntime, ajustes globales y limpieza StorageController
-│   ├── WebExtensionManager.kt         # Registro/verificación automática de uBlock Origin (ensureBuiltIn)
-│   └── YouTubeTvSessionController.kt  # GeckoSession adaptativa (TV/Móvil), permisos, fullscreen y MediaSession
-├── input/
-│   └── RemoteKeyMapper.kt             # Mapeo de mando TV, gestos Atrás móviles y doble pulsación segura
-└── ui/
-    ├── MainActivity.kt                # Activity inmersiva/adaptativa, orientación y ciclo de vida
-    ├── QuickMenuController.kt         # Menú rápido navegable por D-Pad y toque
-    ├── NetworkMonitor.kt              # Detección reactiva de red y reconexión automática
-    └── UiState.kt                     # Modelos de estado de UI y extensión
+├── native/wtube_adblock_rs/               # Crate Rust JNI sobre adblock-rust (0.13.6, thread-safe)
+│   ├── Cargo.toml
+│   └── src/lib.rs                         # Puente JNI + test de concurrencia multi-hilo
+├── lite/src/main/java/com/wtube/lite/     # W-Tube Lite (WebView + adblock-rust)
+│   ├── WTubeLiteApplication.kt            # Repositorio de filtros compartido
+│   ├── adblock/
+│   │   ├── AdblockRustEngine.kt           # Wrapper JNI thread-safe (ReentrantReadWriteLock)
+│   │   ├── FilterListRepository.kt        # Reglas base + actualización automática desde uAssetsCDN
+│   │   └── YouTubeAdGuardScript.kt        # Script document_start (JSON + cosmético + auto-skip)
+│   ├── config/LiteConfig.kt               # Modo Dual (TV/Móvil), reglas URL y User-Agent TV
+│   ├── input/RemoteKeyMapper.kt           # Mapeo mando TV, Atrás en fullscreen/móvil y doble pulsación
+│   ├── web/LiteWebViewController.kt       # WebViewClient + shouldInterceptRequest + fullscreen HTML5
+│   └── ui/                                # LiteMainActivity, LiteQuickMenuController, NetworkMonitor
+└── app/src/main/java/com/wtube/tv/        # W-Tube Clásico (GeckoView + uBlock Origin)
+    ├── WTubeApplication.kt
+    ├── config/AppConfig.kt
+    ├── engine/                            # GeckoEngineManager, WebExtensionManager, YouTubeTvSessionController
+    ├── input/RemoteKeyMapper.kt
+    └── ui/                                # MainActivity, QuickMenuController, NetworkMonitor
 ```
 
 ---
@@ -100,21 +117,29 @@ app/src/main/java/com/wtube/tv/
 ## Compilar desde el código fuente
 
 ### Requisitos
-- **Android SDK** (Platform `android-36`, `minSdk = 26`, `targetSdk = 36`)
+- **Android SDK** (`android-36`, `minSdk = 26`, `targetSdk = 36`) y **NDK** (`27.1.12297006`)
 - **JDK 17+** (probado con JDK 25 y Gradle `9.4.1` / AGP `9.2.1`)
-
-### Integración automática de uBlock Origin
-No hace falta descargar ni extraer manualmente el `.xpi` si cuentas con acceso a internet:
-- La tarea Gradle `prepareUBlockExtension` en [app/build.gradle.kts](app/build.gradle.kts) descarga automáticamente el `.xpi` firmado oficial de [`gorhill/uBlock`](https://github.com/gorhill/uBlock/releases) (`1.77.4`) y lo extrae en los assets generados (conservando `_locales/` mediante `ignoreAssetsPattern`).
-- **Compilación offline / versión personalizada:** coloca tu archivo `.xpi` en `extensions/ublock_origin.xpi` y Gradle lo usará automáticamente.
+- **Rust + `cargo-ndk`** (solo si modificas `native/wtube_adblock_rs/`):
+  ```bash
+  rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+  cargo install cargo-ndk
+  ```
 
 ### Comandos
 ```bash
-# Ejecutar pruebas unitarias y generar APKs debug
-./gradlew testDebugUnitTest assembleDebug
+# Compilar librería nativa Rust para Android (opcional si no editas native/)
+cd native/wtube_adblock_rs
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 26 -o ../../lite/src/main/jniLibs build --release
+cd ../..
 
-# Generar APKs release optimizados (por ABI + universal)
-./gradlew assembleRelease
+# Ejecutar pruebas unitarias de ambos módulos (:app y :lite)
+./gradlew testDebugUnitTest
+
+# Generar APKs release de W-Tube Lite (~2.9 - 7.5 MB)
+./gradlew :lite:assembleRelease
+
+# Generar APKs release de W-Tube GeckoView
+./gradlew :app:assembleRelease
 ```
 
 Para firmar los APKs `release` con tu propia llave, crea un archivo `keystore.properties` en la raíz (ignorado por Git):

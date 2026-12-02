@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "W-Tube"
-include(":app")
+include(":app", ":lite")

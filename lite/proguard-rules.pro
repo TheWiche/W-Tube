@@ -1,0 +1,1 @@
+-keep class com.wtube.lite.adblock.AdblockRustEngine { *; }

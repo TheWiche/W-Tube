@@ -1,0 +1,19 @@
+[package]
+name = "wtube_adblock_rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "wtube_adblock"
+crate-type = ["cdylib"]
+
+[dependencies]
+adblock = { version = "0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+jni = "0.21.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
