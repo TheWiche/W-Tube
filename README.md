@@ -1,4 +1,8 @@
-# W-Tube & W-Tube Lite
+<p align="center">
+  <img src="docs/wtube-logo.png" alt="W-Tube Logo" width="128" />
+</p>
+
+<h1 align="center">W-Tube &amp; W-Tube Lite</h1>
 
 **W-Tube** es un navegador dedicado a **YouTube** sin anuncios para **Android TV / Google TV**, **TV Boxes** y **teléfonos/tablets Android**, construido en **Kotlin** con adaptación automática entre modo Smart TV (`youtube.com/tv`) y modo Móvil (`m.youtube.com`).
 
@@ -9,7 +13,7 @@ El repositorio incluye **dos ediciones instalables por separado** (incluso lado 
 | **Motor web** | **Android System WebView** (usa el WebView del sistema) | **Mozilla GeckoView** (embebido en el APK) |
 | **Bloqueador de anuncios** | **`adblock-rust` nativo (JNI en Rust)** + sanitizador `document_start` | **uBlock Origin (`1.77.4`)** completo + extensión `wtube_adblock` |
 | **Actualización de filtros** | Automática en segundo plano desde **`uAssetsCDN`** (sin mantenimiento manual) | Automática integrada en uBlock Origin |
-| **Tamaño del APK** | **2,88 MB – 7,54 MB** | **~90 MB – 235 MB** |
+| **Tamaño del APK** | **3,10 MB – 7,76 MB** | **~90 MB – 235 MB** |
 | **Consumo de RAM típico** | **~75–80 MB PSS** (ideal para TV Boxes antiguos / 1–2 GB RAM) | Mayor consumo (motor Firefox completo) |
 | **Recomendado para** | **TV Boxes antiguos o con poca RAM** y teléfonos que busquen ligereza | Dispositivos modernos o quienes necesiten uBlock Origin completo |
 
@@ -41,10 +45,10 @@ Elige la edición y compilación adecuada para tu dispositivo en la sección [Re
 
 | Archivo (`v1.0.0-lite`) | Arquitectura | Tamaño | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-lite-v1.0.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **2,88 MB** | **Ideal para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
-| `wtube-lite-v1.0.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **3,42 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits y teléfonos/tablets Android modernos. |
-| `wtube-lite-v1.0.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **3,75 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
-| `wtube-lite-v1.0.0-universal-release.apk` | **Todas las ABIs** | **7,54 MB** | Úsalo si no conoces la arquitectura de tu dispositivo. |
+| `wtube-lite-v1.0.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **3,10 MB** | **Ideal para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-lite-v1.0.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **3,64 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits y teléfonos/tablets Android modernos. |
+| `wtube-lite-v1.0.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **3,96 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-lite-v1.0.0-universal-release.apk` | **Todas las ABIs** | **7,76 MB** | Úsalo si no conoces la arquitectura de tu dispositivo. |
 
 ### W-Tube (`GeckoView + uBlock Origin`) — Edición completa
 
