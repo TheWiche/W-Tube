@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -176,6 +177,20 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.geckoView.coverUntilFirstPaint(Color.parseColor("#09090B"))
         binding.geckoView.setAutofillEnabled(false)
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { view, insets ->
+            val immersive = sessionController.effectiveMode.value == EffectiveMode.TV ||
+                sessionController.isInHtml5Fullscreen()
+            if (immersive) {
+                view.setPadding(0, 0, 0, 0)
+            } else {
+                val sysBars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                view.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+            }
+            insets
+        }
     }
 
     private fun applyOrientationAndSystemBars() {
@@ -187,6 +202,7 @@ class MainActivity : AppCompatActivity() {
             else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         applySystemBarsOnly()
+        ViewCompat.requestApplyInsets(binding.rootContainer)
     }
 
     private fun applySystemBarsOnly() {

@@ -15,26 +15,25 @@
         android:focusable="true"
         android:focusableInTouchMode="true" />
 
-    <!-- Discrete corner shortcut shown only on non-TV touchscreen devices (phones/tablets) -->
+    <!-- Discrete edge shortcut shown only on non-TV touchscreen devices (phones/tablets) -->
     <TextView
         android:id="@+id/btnTouchQuickMenu"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="72dp"
-        android:alpha="0.65"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="8dp"
+        android:alpha="0.55"
         android:background="@drawable/bg_exit_hint"
         android:clickable="true"
         android:focusable="false"
         android:focusableInTouchMode="false"
-        android:paddingStart="12dp"
+        android:paddingStart="10dp"
         android:paddingTop="6dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="6dp"
         android:text="@string/quick_menu_title"
         android:textColor="@color/tv_text_primary"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:visibility="gone" />
 
     <!-- High-contrast dark loading overlay -->

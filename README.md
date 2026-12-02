@@ -10,10 +10,12 @@ Se adapta de forma inteligente al dispositivo donde se ejecute:
 
 ## Características principales
 
-- **Bloqueo de anuncios automático desde el primer inicio:** integra **uBlock Origin (`1.77.4`)** como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) antes de cargar la primera página. Conserva su almacenamiento y mantiene sus listas de filtros actualizadas entre reinicios.
+- **Bloqueo de anuncios en doble capa (cero anuncios y arranque instantáneo):**
+  - **uBlock Origin (`1.77.4`):** integrado como WebExtension nativa (`WebExtensionController.ensureBuiltIn`) antes de la primera carga, conservando su almacenamiento y actualizando listas entre reinicios.
+  - **W-Tube AdGuard Companion (`wtube-adguard@wtube.tv`):** extensión ligera integrada que limpia al vuelo `adPlacements`, `playerAds` y `adSlots` en las respuestas JSON (`/youtubei/v1/player` y `/next`) vía `webRequest.filterResponseData`, evita demoras/timeouts negros antes de reproducir vídeos y salta o colapsa cualquier anuncio residual en TV y móvil.
 - **Modo Dual Automático (TV / Móvil):**
-  - **Modo TV:** abre `https://www.youtube.com/tv` sin barras ni pestañas, con `User-Agent` de Smart TV configurable (`Samsung Tizen`, `Cobalt Android TV` o `PS4 Leanback`) y bloqueo de redirecciones hacia móvil/escritorio.
-  - **Modo Móvil:** abre `https://m.youtube.com` con viewport móvil, desplazamiento táctil nativo, rotación adaptativa y fullscreen automático en horizontal al ampliar un vídeo.
+  - **Modo TV:** abre `https://www.youtube.com/tv` sin barras ni pestañas, con `User-Agent` de Smart TV configurable (`Samsung Tizen`, `Cobalt Android TV` o `PS4 Leanback`), bloqueo de redirecciones hacia móvil/escritorio y factor de fuente fijo (`1.0x`) para que los botones no se desborden en TV Boxes `720p`/`1080p`.
+  - **Modo Móvil:** abre `https://m.youtube.com` con viewport móvil, desplazamiento táctil nativo, respeto a barras/notch (Android 15+ edge-to-edge), rotación adaptativa y fullscreen automático en horizontal al ampliar un vídeo.
   - Puedes alternar manualmente entre **`Automático`**, **`Forzar TV`** y **`Forzar Móvil`** desde el **Menú rápido**.
 - **Experiencia nativa Android TV (Leanback):**
   - Ícono propio (`W` + botón Play) y banner Leanback (`320×180`) para el launcher de Android TV.
@@ -21,9 +23,9 @@ Se adapta de forma inteligente al dispositivo donde se ejecute:
   - Protección contra cierres accidentales: `Atrás` navega siempre dentro de YouTube (o historial/fullscreen en móvil) y solo sale tras **doble pulsación** en la pantalla principal.
 - **Sesión persistente y reproducción continua:** conserva cookies y almacenamiento local tras iniciar sesión o vincular tu cuenta (`yt.be/activate`), mantiene la pantalla encendida (`FLAG_KEEP_SCREEN_ON`) y habilita aceleración por hardware.
 - **Interfaz mínima y utilidades:**
-  - Pantalla de carga oscura de alto contraste mientras inicializa GeckoView y uBlock Origin.
+  - Pantalla de carga oscura de alto contraste mientras inicializa GeckoView y las extensiones.
   - Pantalla de error usable con mando a distancia o toque (`Reintentar` / `Menú rápido`) cuando no hay internet, con reconexión automática al recuperar red.
-  - **Menú rápido** discreto para recargar, verificar en vivo si uBlock Origin está activo, cambiar el modo TV/Móvil, alternar perfil Smart TV, limpiar caché (sin cerrar sesión), cerrar sesión o salir.
+  - **Menú rápido** compacto de 2 columnas (diseñado para caber sin scroll incluso en TVs `720p`) para recargar, verificar uBlock Origin en vivo, cambiar el modo TV/Móvil, alternar perfil Smart TV, limpiar caché, cerrar sesión o salir.
 
 ---
 
@@ -33,16 +35,16 @@ GeckoView embebe el motor completo de Firefox (`.so` nativos), por lo que las co
 
 Elige la compilación adecuada para tu dispositivo desde la sección [Releases](../../releases):
 
-| Archivo (`v1.1.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
+| Archivo (`v1.2.0`) | Arquitectura | Tamaño aprox. | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-v1.1.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
-| `wtube-v1.1.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | Dispositivos Android TV de 32 bits (Chromecast con Google TV HD/4K con sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos o antiguos). |
-| `wtube-v1.1.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
-| `wtube-v1.1.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
+| `wtube-v1.2.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **~92 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits (Nvidia Shield TV Pro, Google TV Streamer, Xiaomi TV Box S 2ª gen+) y teléfonos/tablets Android modernos. |
+| `wtube-v1.2.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **~90 MB** | **Recomendado para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-v1.2.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **~97 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-v1.2.0-universal-release.apk` | **Todas las ABIs** | **~235 MB** | Úsalo solo si no conoces la arquitectura de tu dispositivo. |
 
 > **Instalación rápida por ADB:**
 > ```bash
-> adb install -r wtube-v1.1.0-arm64-v8a-release.apk
+> adb install -r wtube-v1.2.0-arm64-v8a-release.apk
 > ```
 
 ---

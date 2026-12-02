@@ -330,14 +330,6 @@ class YouTubeTvSessionController(
     }
 
     private fun createContentDelegate() = object : GeckoSession.ContentDelegate {
-        override fun onFirstComposite(session: GeckoSession) {
-            if (lastStartedUrl.isNullOrBlank()) return
-            if (!hasPendingLoadError) {
-                isFirstPaintDone = true
-                _uiState.value = BrowserUiState.Ready
-            }
-        }
-
         override fun onFirstContentfulPaint(session: GeckoSession) {
             if (lastStartedUrl.isNullOrBlank()) return
             if (!hasPendingLoadError) {

@@ -104,6 +104,9 @@ class AppConfig(context: Context) {
         const val UBLOCK_EXTENSION_ID = "uBlock0@raymondhill.net"
         const val UBLOCK_BUILTIN_URI = "resource://android/assets/ublock_origin/"
 
+        const val COMPANION_EXTENSION_ID = "wtube-adguard@wtube.tv"
+        const val COMPANION_BUILTIN_URI = "resource://android/assets/wtube_adblock/"
+
         const val BACK_EXIT_WINDOW_MS = 2000L
         const val LONG_PRESS_MENU_MS = 650L
 

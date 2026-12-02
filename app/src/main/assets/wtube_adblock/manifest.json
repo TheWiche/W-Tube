@@ -1,0 +1,40 @@
+{
+  "manifest_version": 2,
+  "name": "W-Tube AdGuard Companion",
+  "version": "1.2.0",
+  "description": "Fast player JSON ad-stripping and Leanback/Mobile ad-skipper for YouTube",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "wtube-adguard@wtube.tv",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "*://*.youtube.com/*",
+    "*://*.doubleclick.net/*",
+    "*://*.googlesyndication.com/*",
+    "*://*.googleadservices.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

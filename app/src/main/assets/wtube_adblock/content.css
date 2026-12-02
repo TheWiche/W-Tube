@@ -1,0 +1,24 @@
+/* Collapse visual ad containers in both YouTube TV (/tv) and Mobile (m.youtube.com) */
+#player-ads,
+.ytp-ad-module,
+.ytp-ad-overlay-container,
+.ytp-ad-player-overlay,
+.ytp-ad-image-overlay,
+ytd-ad-slot-renderer,
+ytd-banner-promo-renderer,
+ytd-statement-banner-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytm-promoted-sparkles-web-renderer,
+ytm-promoted-sparkles-text-search-renderer,
+ytm-companion-slot-renderer,
+ytm-ad-slot-renderer,
+ytm-mealbar-promo-renderer,
+ytm-statement-banner-renderer,
+ytlr-ad-overlay,
+[data-ad-slot-id] {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  pointer-events: none !important;
+}
