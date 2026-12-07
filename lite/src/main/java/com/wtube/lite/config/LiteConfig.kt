@@ -65,7 +65,8 @@ data class UiAppearanceOptions(
     val theme: UiTheme = UiTheme.OLED,
     val hideShorts: Boolean = false,
     val cleanInterface: Boolean = true,
-    val playbackSpeed: Float = 1.0f
+    val playbackSpeed: Float = 1.0f,
+    val backgroundPlayback: Boolean = true
 )
 
 enum class UserAgentProfile(
@@ -131,11 +132,36 @@ class LiteConfig(context: Context) {
             prefs.edit().putFloat(KEY_PLAYBACK_SPEED, normalizePlaybackSpeed(value)).apply()
         }
 
-    fun currentAppearanceOptions(): UiAppearanceOptions = UiAppearanceOptions(
+    var hasAskedNotificationPermission: Boolean
+        get() = prefs.getBoolean(KEY_ASKED_NOTIF_PERM, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ASKED_NOTIF_PERM, value).apply()
+        }
+
+    fun isBackgroundPlaybackEnabled(isTelevisionDevice: Boolean): Boolean {
+        return if (prefs.contains(KEY_BACKGROUND_PLAYBACK)) {
+            prefs.getBoolean(KEY_BACKGROUND_PLAYBACK, !isTelevisionDevice)
+        } else {
+            !isTelevisionDevice
+        }
+    }
+
+    fun setBackgroundPlaybackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BACKGROUND_PLAYBACK, enabled).apply()
+    }
+
+    fun toggleBackgroundPlayback(isTelevisionDevice: Boolean): Boolean {
+        val next = !isBackgroundPlaybackEnabled(isTelevisionDevice)
+        setBackgroundPlaybackEnabled(next)
+        return next
+    }
+
+    fun currentAppearanceOptions(isTelevisionDevice: Boolean = false): UiAppearanceOptions = UiAppearanceOptions(
         theme = uiTheme,
         hideShorts = hideShorts,
         cleanInterface = cleanInterface,
-        playbackSpeed = playbackSpeed
+        playbackSpeed = playbackSpeed,
+        backgroundPlayback = isBackgroundPlaybackEnabled(isTelevisionDevice)
     )
 
     fun nextUiTheme(): UiTheme {
@@ -196,6 +222,8 @@ class LiteConfig(context: Context) {
         private const val KEY_HIDE_SHORTS = "hide_shorts"
         private const val KEY_CLEAN_INTERFACE = "clean_interface"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
+        private const val KEY_BACKGROUND_PLAYBACK = "background_playback"
+        private const val KEY_ASKED_NOTIF_PERM = "asked_notif_perm"
 
         val PLAYBACK_SPEEDS = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
 

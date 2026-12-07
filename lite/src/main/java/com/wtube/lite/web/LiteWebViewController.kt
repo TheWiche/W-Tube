@@ -31,6 +31,8 @@ import com.wtube.lite.adblock.YouTubeAdGuardScript
 import com.wtube.lite.config.EffectiveMode
 import com.wtube.lite.config.LiteConfig
 import com.wtube.lite.config.UserAgentProfile
+import com.wtube.lite.media.MediaCommand
+import com.wtube.lite.media.MediaPlaybackSnapshot
 import com.wtube.lite.ui.BrowserUiState
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,9 +48,11 @@ class LiteWebViewController(
     private val liteConfig: LiteConfig,
     private val filterRepository: FilterListRepository,
     initialMode: EffectiveMode,
+    private val isTelevisionDevice: () -> Boolean = { false },
     private val onCustomFullscreenChanged: (View?, WebChromeClient.CustomViewCallback?) -> Unit,
     private val onWatchNavigationStarted: (String) -> Unit = {},
-    private val onBrowsePageVisited: (String) -> Unit = {}
+    private val onBrowsePageVisited: (String) -> Unit = {},
+    private val onMediaStateChanged: (MediaPlaybackSnapshot) -> Unit = {}
 ) {
     private val _uiState = MutableStateFlow<BrowserUiState>(BrowserUiState.Loading)
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -82,6 +86,28 @@ class LiteWebViewController(
                     markAppReady()
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun onMediaState(
+            isPlaying: Boolean,
+            title: String?,
+            artist: String?,
+            artworkUrl: String?,
+            durationMs: Long,
+            positionMs: Long,
+            playbackSpeed: Float
+        ) {
+            val snapshot = MediaPlaybackSnapshot(
+                isPlaying = isPlaying,
+                title = title.orEmpty(),
+                artist = artist.orEmpty(),
+                artworkUrl = artworkUrl.orEmpty(),
+                durationMs = durationMs.coerceAtLeast(0L),
+                positionMs = positionMs.coerceAtLeast(0L),
+                playbackSpeed = if (playbackSpeed > 0f) playbackSpeed else 1.0f
+            )
+            mainHandler.post { onMediaStateChanged(snapshot) }
         }
     }
 
@@ -193,7 +219,7 @@ class LiteWebViewController(
 
     fun applyUiAppearanceLive() {
         val wv = webView ?: return
-        val options = liteConfig.currentAppearanceOptions()
+        val options = liteConfig.currentAppearanceOptions(isTelevisionDevice())
         wv.setBackgroundColor(Color.parseColor(options.theme.bgHex))
         installDocumentStartGuard(wv)
         val cfgJson = YouTubeAdGuardScript.buildUiConfigJson(options)
@@ -201,6 +227,20 @@ class LiteWebViewController(
             "if (window.__wtubeApplyUiConfig) { window.__wtubeApplyUiConfig($cfgJson); }",
             null
         )
+    }
+
+    fun dispatchMediaCommand(target: WebView?, command: MediaCommand) {
+        val wv = target ?: webView ?: return
+        val js = when (command) {
+            MediaCommand.Play -> "window.__wtubeMediaAction && window.__wtubeMediaAction('play');"
+            MediaCommand.Pause -> "window.__wtubeMediaAction && window.__wtubeMediaAction('pause');"
+            MediaCommand.TogglePlayPause -> "window.__wtubeMediaAction && window.__wtubeMediaAction('toggle');"
+            MediaCommand.Next -> "window.__wtubeMediaAction && window.__wtubeMediaAction('next');"
+            MediaCommand.Previous -> "window.__wtubeMediaAction && window.__wtubeMediaAction('prev');"
+            is MediaCommand.SeekTo -> "window.__wtubeMediaAction && window.__wtubeMediaAction('seek', ${command.positionMs});"
+            MediaCommand.Stop -> "window.__wtubeMediaAction && window.__wtubeMediaAction('stop');"
+        }
+        wv.evaluateJavascript(js, null)
     }
 
     fun switchEffectiveMode(newMode: EffectiveMode) {
@@ -247,11 +287,22 @@ class LiteWebViewController(
     fun onResume() {
         webView?.onResume()
         webView?.resumeTimers()
+        webView?.evaluateJavascript(
+            "if (window.__wtubeOnBackground) { window.__wtubeOnBackground(false); }",
+            null
+        )
     }
 
-    fun onPause() {
+    fun onPause(allowBackgroundPlayback: Boolean = false) {
         CookieManager.getInstance().flush()
-        webView?.onPause()
+        if (allowBackgroundPlayback) {
+            webView?.evaluateJavascript(
+                "if (window.__wtubeOnBackground) { window.__wtubeOnBackground(true); }",
+                null
+            )
+        } else {
+            webView?.onPause()
+        }
     }
 
     fun destroy() {
@@ -340,7 +391,7 @@ class LiteWebViewController(
         val css = adblockEngine?.cosmeticCssFor("https://www.youtube.com/").orEmpty()
         val script = YouTubeAdGuardScript.buildDocumentStartScript(
             cosmeticCss = css,
-            uiOptions = liteConfig.currentAppearanceOptions()
+            uiOptions = liteConfig.currentAppearanceOptions(isTelevisionDevice())
         )
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             documentStartHandler?.remove()
@@ -396,7 +447,7 @@ class LiteWebViewController(
                 view.evaluateJavascript(
                     YouTubeAdGuardScript.buildDocumentStartScript(
                         cosmeticCss = css,
-                        uiOptions = liteConfig.currentAppearanceOptions()
+                        uiOptions = liteConfig.currentAppearanceOptions(isTelevisionDevice())
                     ),
                     null
                 )

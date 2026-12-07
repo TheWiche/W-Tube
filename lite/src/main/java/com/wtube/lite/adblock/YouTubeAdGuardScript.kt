@@ -18,7 +18,7 @@ object YouTubeAdGuardScript {
         val accent = escapeJsString(options.theme.accentHex)
         val glow = escapeJsString(options.theme.accentGlowCss)
         val themeId = escapeJsString(options.theme.id)
-        return """{"themeId":"$themeId","bgHex":"$bg","surfaceHex":"$surface","accentHex":"$accent","accentGlowCss":"$glow","hideShorts":${options.hideShorts},"cleanInterface":${options.cleanInterface},"playbackSpeed":${options.playbackSpeed}}"""
+        return """{"themeId":"$themeId","bgHex":"$bg","surfaceHex":"$surface","accentHex":"$accent","accentGlowCss":"$glow","hideShorts":${options.hideShorts},"cleanInterface":${options.cleanInterface},"playbackSpeed":${options.playbackSpeed},"backgroundPlayback":${options.backgroundPlayback}}"""
     }
 
     private fun escapeJsString(raw: String): String = raw
@@ -38,6 +38,47 @@ object YouTubeAdGuardScript {
             (function() {
               if (window.__wtubeLiteAdGuardInstalled) return;
               window.__wtubeLiteAdGuardInstalled = true;
+              let currentUiConfig = $initialUiJson;
+              let appInBackground = false;
+              let explicitUserPause = false;
+              let lastBgResumeAttemptMs = 0;
+
+              // 0a. Keep Page Visibility "visible" when background playback is enabled so YouTube
+              //     does not auto-pause when the screen turns off or the user switches apps.
+              try {
+                const origHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
+                const origVisDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+                Object.defineProperty(Document.prototype, "hidden", {
+                  configurable: true,
+                  get: function() {
+                    if (currentUiConfig.backgroundPlayback) return false;
+                    return origHiddenDesc && origHiddenDesc.get ? origHiddenDesc.get.call(this) : false;
+                  }
+                });
+                Object.defineProperty(Document.prototype, "visibilityState", {
+                  configurable: true,
+                  get: function() {
+                    if (currentUiConfig.backgroundPlayback) return "visible";
+                    return origVisDesc && origVisDesc.get ? origVisDesc.get.call(this) : "visible";
+                  }
+                });
+                const origDocAddListener = Document.prototype.addEventListener;
+                Document.prototype.addEventListener = function(type, listener, options) {
+                  if (currentUiConfig.backgroundPlayback &&
+                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "freeze")) {
+                    return;
+                  }
+                  return origDocAddListener.call(this, type, listener, options);
+                };
+                const origWinAddListener = window.addEventListener;
+                window.addEventListener = function(type, listener, options) {
+                  if (currentUiConfig.backgroundPlayback &&
+                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "pagehide" || type === "freeze")) {
+                    return;
+                  }
+                  return origWinAddListener.call(this, type, listener, options);
+                };
+              } catch (_) {}
 
               // 0. Prefer hardware-accelerated H.264 / VP9 over CPU AV1 (av01) to prevent
               //    long black-screen startup delays and stuttering on older TV Boxes & mobile WebViews.
@@ -363,7 +404,6 @@ object YouTubeAdGuardScript {
               // 6. Inject adblock-rust cosmetic CSS + base YouTube ad selectors + W-Tube UI styling
               const BASE_CSS = "#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-slot-renderer,ytm-ad-slot-renderer,ytm-promoted-video-renderer,ytm-mealbar-promo-renderer,ytlr-ad-overlay,ad-badge-view-model,[data-ad-slot-id],[data-wtube-ad-card='1']{display:none!important;visibility:hidden!important;height:0!important;margin:0!important;padding:0!important;}";
               const RUST_CSS = "$escapedCss";
-              let currentUiConfig = $initialUiJson;
               let appPaintedNotified = false;
 
               function buildCustomUiCss(cfg) {
@@ -516,9 +556,178 @@ object YouTubeAdGuardScript {
               window.__wtubeTogglePlayPause = function() {
                 const v = document.querySelector("#movie_player video, video");
                 if (!v) return false;
-                if (v.paused) { v.play(); return true; }
+                if (v.paused) {
+                  explicitUserPause = false;
+                  v.play();
+                  return true;
+                }
+                explicitUserPause = true;
                 v.pause();
                 return false;
+              };
+
+              function extractVideoId() {
+                try {
+                  const u = new URL(location.href);
+                  const v = u.searchParams.get("v");
+                  if (v) return v;
+                  const m = u.pathname.match(/\/shorts\/([A-Za-z0-9_-]{6,})/);
+                  if (m) return m[1];
+                  if (u.hash && u.hash.indexOf("v=") !== -1) {
+                    const hm = u.hash.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+                    if (hm) return hm[1];
+                  }
+                } catch (_) {}
+                return "";
+              }
+
+              function readCurrentMetadata() {
+                const msMeta = navigator.mediaSession && navigator.mediaSession.metadata;
+                let title = (msMeta && msMeta.title) ? String(msMeta.title).trim() : "";
+                let artist = (msMeta && msMeta.artist) ? String(msMeta.artist).trim() : "";
+                let artworkUrl = "";
+                if (msMeta && Array.isArray(msMeta.artwork) && msMeta.artwork.length > 0) {
+                  artworkUrl = msMeta.artwork[msMeta.artwork.length - 1].src || "";
+                }
+                if (!title) {
+                  const titleEl = document.querySelector("h2.slim-video-information-title,.ytlr-video-title,#ytlr-player__title,h1.ytd-watch-metadata");
+                  title = titleEl ? (titleEl.textContent || "").trim() : "";
+                }
+                if (!title) {
+                  title = (document.title || "").replace(/\s*-\s*YouTube$/i, "").trim();
+                }
+                if (!artist) {
+                  const artistEl = document.querySelector(".slim-owner-icon-and-title,ytm-slim-owner-renderer .ytm-channel-name,#ytlr-player__channel-name,ytd-channel-name");
+                  artist = artistEl ? (artistEl.textContent || "").trim() : "";
+                }
+                if (!artworkUrl) {
+                  const vid = extractVideoId();
+                  if (vid) artworkUrl = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
+                }
+                return { title: title, artist: artist || "YouTube", artworkUrl: artworkUrl };
+              }
+
+              let lastSentMediaSig = "";
+              let lastSentPosBucket = -1;
+              function reportMediaState(force) {
+                if (!window.__wtubeBridge || typeof window.__wtubeBridge.onMediaState !== "function") return;
+                const player = document.querySelector("#movie_player, #ytlr-player__player-container-player, .html5-video-player");
+                const isAd = player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"));
+                if (isAd) return;
+                const video = (player ? player.querySelector("video") : null) || document.querySelector("video");
+                if (!video) return;
+
+                const isPlaying = !video.paused && !video.ended && video.readyState >= 2;
+                const meta = readCurrentMetadata();
+                const durationMs = Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration * 1000) : 0;
+                const positionMs = Number.isFinite(video.currentTime) && video.currentTime >= 0 ? Math.round(video.currentTime * 1000) : 0;
+                const speed = Number(video.playbackRate) || 1.0;
+                const posBucket = Math.floor(positionMs / 4000);
+                const sig = [isPlaying ? 1 : 0, meta.title, meta.artist, meta.artworkUrl, durationMs, speed].join("|");
+                if (!force && sig === lastSentMediaSig && posBucket === lastSentPosBucket) return;
+                lastSentMediaSig = sig;
+                lastSentPosBucket = posBucket;
+                try {
+                  window.__wtubeBridge.onMediaState(isPlaying, meta.title, meta.artist, meta.artworkUrl, durationMs, positionMs, speed);
+                } catch (_) {}
+              }
+
+              let hookedVideoEl = null;
+              function bindVideoMediaListeners(video) {
+                if (!video || hookedVideoEl === video) return;
+                hookedVideoEl = video;
+                video.addEventListener("play", function() {
+                  explicitUserPause = false;
+                  reportMediaState(true);
+                });
+                video.addEventListener("playing", function() {
+                  explicitUserPause = false;
+                  reportMediaState(true);
+                });
+                video.addEventListener("pause", function() {
+                  if (appInBackground && currentUiConfig.backgroundPlayback && !explicitUserPause && !video.ended) {
+                    const now = Date.now();
+                    if (now - lastBgResumeAttemptMs > 250) {
+                      lastBgResumeAttemptMs = now;
+                      setTimeout(function() {
+                        if (!explicitUserPause && video.paused && !video.ended) {
+                          try { video.play().catch(function() {}); } catch (_) {}
+                        }
+                      }, 80);
+                      return;
+                    }
+                  }
+                  if (!appInBackground) {
+                    explicitUserPause = true;
+                  }
+                  reportMediaState(true);
+                });
+                video.addEventListener("seeked", function() { reportMediaState(true); });
+                video.addEventListener("loadedmetadata", function() { reportMediaState(true); });
+                video.addEventListener("timeupdate", function() { reportMediaState(false); });
+                video.addEventListener("ended", function() {
+                  explicitUserPause = true;
+                  reportMediaState(true);
+                });
+              }
+
+              window.__wtubeOnBackground = function(inBg) {
+                appInBackground = !!inBg;
+                if (!appInBackground || !currentUiConfig.backgroundPlayback) return;
+                const v = document.querySelector("#movie_player video, video");
+                if (v && !explicitUserPause && !v.ended) {
+                  setTimeout(function() {
+                    if (!explicitUserPause && v.paused && !v.ended) {
+                      try { v.play().catch(function() {}); } catch (_) {}
+                    }
+                  }, 140);
+                  setTimeout(function() {
+                    if (!explicitUserPause && v.paused && !v.ended) {
+                      try { v.play().catch(function() {}); } catch (_) {}
+                    }
+                  }, 420);
+                }
+              };
+
+              window.__wtubeMediaAction = function(action, value) {
+                const v = document.querySelector("#movie_player video, video");
+                if (action === "play") {
+                  explicitUserPause = false;
+                  if (v) { try { v.play().catch(function() {}); } catch (_) {} }
+                  reportMediaState(true);
+                } else if (action === "pause" || action === "stop") {
+                  explicitUserPause = true;
+                  if (v) { try { v.pause(); } catch (_) {} }
+                  reportMediaState(true);
+                } else if (action === "toggle") {
+                  window.__wtubeTogglePlayPause();
+                  reportMediaState(true);
+                } else if (action === "seek" && v) {
+                  const targetSec = Math.max(0, Number(value) / 1000);
+                  if (Number.isFinite(targetSec)) {
+                    try { v.currentTime = targetSec; } catch (_) {}
+                  }
+                  reportMediaState(true);
+                } else if (action === "next") {
+                  const nextBtn = document.querySelector(".ytp-next-button,button[aria-label*='Siguiente'],button[aria-label*='Next'],ytlr-next-button");
+                  if (nextBtn && typeof nextBtn.click === "function") {
+                    nextBtn.click();
+                  } else if (v) {
+                    const dur = Number.isFinite(v.duration) ? v.duration : v.currentTime + 10;
+                    try { v.currentTime = Math.min(dur, v.currentTime + 10); } catch (_) {}
+                  }
+                  reportMediaState(true);
+                } else if (action === "prev") {
+                  const prevBtn = document.querySelector(".ytp-prev-button,button[aria-label*='Anterior'],button[aria-label*='Previous']");
+                  if (v && v.currentTime > 4) {
+                    try { v.currentTime = Math.max(0, v.currentTime - 10); } catch (_) {}
+                  } else if (prevBtn && typeof prevBtn.click === "function") {
+                    prevBtn.click();
+                  } else if (v) {
+                    try { v.currentTime = 0; } catch (_) {}
+                  }
+                  reportMediaState(true);
+                }
               };
 
               function checkAppPainted() {
@@ -560,6 +769,9 @@ object YouTubeAdGuardScript {
                 const player = document.querySelector("#movie_player, #ytlr-player__player-container-player, .html5-video-player");
                 const isAd = player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"));
                 const video = (player ? player.querySelector("video") : null) || document.querySelector("video");
+                if (video) {
+                  bindVideoMediaListeners(video);
+                }
                 if (isAd && video) {
                   if (!video.muted) { mutedByUs = true; video.muted = true; }
                   if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {

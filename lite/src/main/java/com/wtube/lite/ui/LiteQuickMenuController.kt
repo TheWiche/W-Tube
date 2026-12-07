@@ -24,6 +24,7 @@ class LiteQuickMenuController(
     private val onModeChanged: (EffectiveMode) -> Unit,
     private val onThemeChanged: (UiTheme) -> Unit,
     private val onShowOsdToast: (String) -> Unit,
+    private val onBackgroundPlaybackChanged: (Boolean) -> Unit = {},
     private val onSessionCleared: () -> Unit = {},
     private val onRequestExitApp: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit
@@ -143,6 +144,15 @@ class LiteQuickMenuController(
             LiteConfig.formatSpeedLabel(liteConfig.playbackSpeed)
         )
 
+        val bgState = context.getString(
+            if (liteConfig.isBackgroundPlaybackEnabled(isTelevisionDevice())) {
+                R.string.state_on
+            } else {
+                R.string.state_off
+            }
+        )
+        binding.btnQuickBackgroundPlay.text = context.getString(R.string.action_background_play, bgState)
+
         val pref = liteConfig.experienceMode
         val effective = webController.effectiveMode.value
         val modeDisplay = when (pref) {
@@ -200,6 +210,15 @@ class LiteQuickMenuController(
                     LiteConfig.formatSpeedLabel(nextSpeed)
                 )
             )
+        }
+
+        binding.btnQuickBackgroundPlay.setOnClickListener {
+            val enabled = liteConfig.toggleBackgroundPlayback(isTelevisionDevice())
+            refreshAllControls()
+            webController.applyUiAppearanceLive()
+            onBackgroundPlaybackChanged(enabled)
+            val label = context.getString(if (enabled) R.string.state_on else R.string.state_off)
+            onShowOsdToast(context.getString(R.string.osd_background_play_changed, label))
         }
 
         binding.btnQuickReload.setOnClickListener {

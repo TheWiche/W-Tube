@@ -313,6 +313,12 @@
                     android:text="@string/action_playback_speed" />
 
                 <Button
+                    android:id="@+id/btnQuickBackgroundPlay"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_background_play"
+                    android:text="@string/action_background_play" />
+
+                <Button
                     android:id="@+id/btnQuickSwitchMode"
                     style="@style/WTubeQuickMenuButton"
                     android:drawableStart="@drawable/ic_tv_mode"

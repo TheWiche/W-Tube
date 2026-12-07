@@ -1,5 +1,6 @@
 package com.wtube.lite.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Context
@@ -8,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,7 +22,9 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,6 +41,10 @@ import com.wtube.lite.databinding.ActivityLiteMainBinding
 import com.wtube.lite.input.KeyDecision
 import com.wtube.lite.input.RemoteKeyAction
 import com.wtube.lite.input.RemoteKeyMapper
+import com.wtube.lite.media.BackgroundPlaybackService
+import com.wtube.lite.media.MediaCommand
+import com.wtube.lite.media.MediaPlaybackBus
+import com.wtube.lite.media.MediaPlaybackSnapshot
 import com.wtube.lite.web.LiteWebViewController
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -51,6 +59,12 @@ class LiteMainActivity : AppCompatActivity() {
     private var primaryWebView: WebView? = null
     private var miniWebView: WebView? = null
     private var lastMobileBrowseUrl: String = LiteConfig.YOUTUBE_MOBILE_URL
+    private var latestMediaSnapshot: MediaPlaybackSnapshot? = null
+    private var backgroundServiceStarted: Boolean = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     private val remoteKeyMapper = RemoteKeyMapper()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -89,7 +103,9 @@ class LiteMainActivity : AppCompatActivity() {
         setupMiniPlayerControls()
         setupNetworkMonitor()
         setupSystemBackInterceptor()
+        setupMediaPlaybackBus()
         observeStates()
+        maybeRequestNotificationPermission(initialPrompt = true)
 
         primaryWebView?.let { wv ->
             webController.attach(wv)
@@ -112,6 +128,10 @@ class LiteMainActivity : AppCompatActivity() {
         webController.onResume()
         miniWebView?.onResume()
         miniWebView?.resumeTimers()
+        miniWebView?.evaluateJavascript(
+            "if (window.__wtubeOnBackground) { window.__wtubeOnBackground(false); }",
+            null
+        )
         if (!hasBlockingOverlay()) {
             primaryWebView?.requestFocus()
         }
@@ -119,8 +139,17 @@ class LiteMainActivity : AppCompatActivity() {
 
     override fun onPause() {
         networkMonitor.stop()
-        webController.onPause()
-        miniWebView?.onPause()
+        val keepPlayingBg = app.liteConfig.isBackgroundPlaybackEnabled(isTelevisionDevice()) &&
+            (latestMediaSnapshot?.isPlaying == true)
+        webController.onPause(allowBackgroundPlayback = keepPlayingBg)
+        if (keepPlayingBg) {
+            miniWebView?.evaluateJavascript(
+                "if (window.__wtubeOnBackground) { window.__wtubeOnBackground(true); }",
+                null
+            )
+        } else {
+            miniWebView?.onPause()
+        }
         super.onPause()
     }
 
@@ -134,6 +163,11 @@ class LiteMainActivity : AppCompatActivity() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         networkMonitor.stop()
+        MediaPlaybackBus.commandHandler = null
+        if (isFinishing) {
+            backgroundServiceStarted = false
+            BackgroundPlaybackService.stop(this)
+        }
         closeMiniPlayer()
         webController.destroy()
         primaryWebView = null
@@ -211,6 +245,7 @@ class LiteMainActivity : AppCompatActivity() {
             liteConfig = app.liteConfig,
             filterRepository = app.filterRepository,
             initialMode = initialMode,
+            isTelevisionDevice = { isTelevisionDevice() },
             onCustomFullscreenChanged = { customView, _ ->
                 runOnUiThread {
                     binding.fullscreenContainer.removeAllViews()
@@ -238,8 +273,66 @@ class LiteMainActivity : AppCompatActivity() {
                 if (!LiteConfig.isMobileWatchUrl(url, EffectiveMode.MOBILE)) {
                     lastMobileBrowseUrl = url
                 }
+            },
+            onMediaStateChanged = { snapshot ->
+                handleMediaStateUpdate(snapshot)
             }
         )
+    }
+
+    private fun setupMediaPlaybackBus() {
+        MediaPlaybackBus.commandHandler = { command ->
+            val targetWv = miniWebView ?: primaryWebView
+            when (command) {
+                MediaCommand.Stop -> {
+                    backgroundServiceStarted = false
+                    latestMediaSnapshot = latestMediaSnapshot?.copy(isPlaying = false)
+                    webController.dispatchMediaCommand(targetWv, MediaCommand.Stop)
+                    BackgroundPlaybackService.stop(this)
+                }
+                else -> webController.dispatchMediaCommand(targetWv, command)
+            }
+        }
+    }
+
+    private fun handleMediaStateUpdate(snapshot: MediaPlaybackSnapshot) {
+        if (miniWebView != null && !snapshot.isPlaying && latestMediaSnapshot?.isPlaying == true &&
+            !webController.isMobileWatchPage() && snapshot.title.isBlank()
+        ) {
+            return
+        }
+        latestMediaSnapshot = snapshot
+        val enabled = app.liteConfig.isBackgroundPlaybackEnabled(isTelevisionDevice())
+        if (!enabled) {
+            if (backgroundServiceStarted) {
+                backgroundServiceStarted = false
+                BackgroundPlaybackService.stop(this)
+            }
+            return
+        }
+        if (snapshot.isPlaying || backgroundServiceStarted) {
+            backgroundServiceStarted = true
+            BackgroundPlaybackService.syncWithState(this, true, snapshot)
+        }
+    }
+
+    private fun maybeRequestNotificationPermission(initialPrompt: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (isTelevisionDevice()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        if (initialPrompt) {
+            if (!app.liteConfig.isBackgroundPlaybackEnabled(false) ||
+                app.liteConfig.hasAskedNotificationPermission
+            ) {
+                return
+            }
+            app.liteConfig.hasAskedNotificationPermission = true
+        }
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun minimizeWatchToFloatingPlayer() {
@@ -342,6 +435,11 @@ class LiteMainActivity : AppCompatActivity() {
         wv.removeJavascriptInterface("__wtubeBridge")
         wv.stopLoading()
         wv.destroy()
+        if (!webController.isMobileWatchPage() && backgroundServiceStarted) {
+            backgroundServiceStarted = false
+            latestMediaSnapshot = latestMediaSnapshot?.copy(isPlaying = false)
+            BackgroundPlaybackService.stop(this)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -528,7 +626,23 @@ class LiteMainActivity : AppCompatActivity() {
             onShowOsdToast = { message ->
                 showOsdToast(message)
             },
+            onBackgroundPlaybackChanged = { enabled ->
+                if (enabled) {
+                    maybeRequestNotificationPermission(initialPrompt = false)
+                    latestMediaSnapshot?.let { snap ->
+                        if (snap.isPlaying) {
+                            backgroundServiceStarted = true
+                            BackgroundPlaybackService.syncWithState(this, true, snap)
+                        }
+                    }
+                } else {
+                    backgroundServiceStarted = false
+                    BackgroundPlaybackService.stop(this)
+                }
+            },
             onSessionCleared = {
+                backgroundServiceStarted = false
+                BackgroundPlaybackService.stop(this)
                 closeMiniPlayer()
             },
             onRequestExitApp = { finish() },

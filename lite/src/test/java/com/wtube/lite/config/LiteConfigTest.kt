@@ -86,13 +86,17 @@ class LiteConfigTest {
             theme = UiTheme.MIDNIGHT,
             hideShorts = true,
             cleanInterface = true,
-            playbackSpeed = 1.5f
+            playbackSpeed = 1.5f,
+            backgroundPlayback = true
         )
         val script = YouTubeAdGuardScript.buildDocumentStartScript(".ad{display:none}", options)
         assertTrue(script.contains("\"themeId\":\"midnight\""))
         assertTrue(script.contains("\"hideShorts\":true"))
         assertTrue(script.contains("\"playbackSpeed\":1.5"))
+        assertTrue(script.contains("\"backgroundPlayback\":true"))
         assertTrue(script.contains("window.__wtubeApplyUiConfig"))
+        assertTrue(script.contains("window.__wtubeMediaAction"))
+        assertTrue(script.contains("onMediaState"))
         assertTrue(script.contains("notifyAppPainted"))
         assertTrue(script.contains("__wtube-tv-watch"))
         assertTrue(script.contains("window.__wtubeSetMiniMode"))

@@ -21,6 +21,7 @@
     <string name="action_toggle_shorts">Ocultar Shorts: %1$s</string>
     <string name="action_toggle_clean_ui">Interfaz limpia: %1$s</string>
     <string name="action_playback_speed">Velocidad: %1$s</string>
+    <string name="action_background_play">Segundo plano: %1$s</string>
     <string name="action_reload">Recargar YouTube</string>
     <string name="action_update_filters">Actualizar filtros</string>
     <string name="action_switch_mode">Modo: %1$s</string>
@@ -42,6 +43,17 @@
     <string name="osd_shorts_changed">Ocultar Shorts: %1$s</string>
     <string name="osd_clean_ui_changed">Interfaz limpia: %1$s</string>
     <string name="osd_speed_changed">Velocidad: %1$s</string>
+    <string name="osd_background_play_changed">Segundo plano: %1$s</string>
+
+    <string name="notif_channel_playback">Reproducción en segundo plano</string>
+    <string name="notif_channel_playback_desc">Controles multimedia de W-Tube en notificaciones y pantalla de bloqueo</string>
+    <string name="notif_default_title">Reproduciendo en W-Tube</string>
+    <string name="notif_default_artist">YouTube</string>
+    <string name="notif_action_prev">Anterior</string>
+    <string name="notif_action_play">Reproducir</string>
+    <string name="notif_action_pause">Pausar</string>
+    <string name="notif_action_next">Siguiente</string>
+    <string name="notif_action_close">Cerrar</string>
 
     <string name="exit_hint_double_back">Pulsa Atrás otra vez para salir</string>
     <string name="exit_dialog_title">¿Salir de W-Tube?</string>

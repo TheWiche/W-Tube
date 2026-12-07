@@ -21,6 +21,8 @@
   - **Interfaz limpia:** oculta banners promocionales de YouTube Premium, encuestas, tarjetas comerciales y botones rotos/innecesarios.
   - **Ocultar Shorts:** interruptor en vivo desde el panel para limpiar la portada, pestañas y resultados de Shorts.
   - **Velocidad de reproducción:** selector rápido (`0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`) aplicado directamente al reproductor.
+  - **Minirreproductor flotante (Móvil):** desliza hacia abajo sobre el vídeo o pulsa Atrás para encogerlo en una ventana `16:9` arrastrable mientras navegas por el inicio.
+  - **Reproducción en segundo plano y notificaciones:** sigue escuchando con la pantalla apagada o al cambiar de app, con reproductor multimedia (`MediaSession`), carátula y controles en notificaciones y pantalla de bloqueo (activado por defecto en móvil y configurable desde el Panel W-Tube).
 - **Ligero en tamaño y memoria:**
   - **APK:** ~3–8 MB según ABI.
   - **Consumo de RAM típico:** ~75–80 MB PSS (ideal para TV Boxes antiguos o de 1–2 GB RAM).
