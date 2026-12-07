@@ -42,10 +42,19 @@ object YouTubeAdGuardScript {
               let appInBackground = false;
               let explicitUserPause = false;
               let lastBgResumeAttemptMs = 0;
+              let lastUserInteractionMs = 0;
 
               // 0a. Keep Page Visibility "visible" when background playback is enabled so YouTube
               //     does not auto-pause when the screen turns off or the user switches apps.
               try {
+                const origDocAddListener = Document.prototype.addEventListener;
+                const origWinAddListener = window.addEventListener;
+                const markUserTap = function() { lastUserInteractionMs = Date.now(); };
+                origDocAddListener.call(document, "pointerdown", markUserTap, true);
+                origDocAddListener.call(document, "touchstart", markUserTap, true);
+                origDocAddListener.call(document, "mousedown", markUserTap, true);
+                origDocAddListener.call(document, "keydown", markUserTap, true);
+
                 const origHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
                 const origVisDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
                 Object.defineProperty(Document.prototype, "hidden", {
@@ -62,7 +71,26 @@ object YouTubeAdGuardScript {
                     return origVisDesc && origVisDesc.get ? origVisDesc.get.call(this) : "visible";
                   }
                 });
-                const origDocAddListener = Document.prototype.addEventListener;
+                Object.defineProperty(Document.prototype, "webkitHidden", {
+                  configurable: true,
+                  get: function() { return currentUiConfig.backgroundPlayback ? false : document.hidden; }
+                });
+                Object.defineProperty(Document.prototype, "webkitVisibilityState", {
+                  configurable: true,
+                  get: function() { return currentUiConfig.backgroundPlayback ? "visible" : document.visibilityState; }
+                });
+                try {
+                  Object.defineProperty(Document.prototype, "onvisibilitychange", {
+                    configurable: true,
+                    get: function() { return null; },
+                    set: function() {}
+                  });
+                } catch (_) {}
+                const origHasFocus = Document.prototype.hasFocus;
+                Document.prototype.hasFocus = function() {
+                  if (currentUiConfig.backgroundPlayback && appInBackground) return true;
+                  return origHasFocus ? origHasFocus.call(this) : true;
+                };
                 Document.prototype.addEventListener = function(type, listener, options) {
                   if (currentUiConfig.backgroundPlayback &&
                       (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "freeze")) {
@@ -70,10 +98,9 @@ object YouTubeAdGuardScript {
                   }
                   return origDocAddListener.call(this, type, listener, options);
                 };
-                const origWinAddListener = window.addEventListener;
                 window.addEventListener = function(type, listener, options) {
                   if (currentUiConfig.backgroundPlayback &&
-                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "pagehide" || type === "freeze")) {
+                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "pagehide" || type === "freeze" || type === "blur")) {
                     return;
                   }
                   return origWinAddListener.call(this, type, listener, options);
@@ -645,9 +672,13 @@ object YouTubeAdGuardScript {
                   reportMediaState(true);
                 });
                 video.addEventListener("pause", function() {
+                  const now = Date.now();
+                  const recentUserTap = (now - lastUserInteractionMs) < 900;
+                  if (!appInBackground && recentUserTap) {
+                    explicitUserPause = true;
+                  }
                   if (appInBackground && currentUiConfig.backgroundPlayback && !explicitUserPause && !video.ended) {
-                    const now = Date.now();
-                    if (now - lastBgResumeAttemptMs > 250) {
+                    if (now - lastBgResumeAttemptMs > 300) {
                       lastBgResumeAttemptMs = now;
                       setTimeout(function() {
                         if (!explicitUserPause && video.paused && !video.ended) {
@@ -656,9 +687,6 @@ object YouTubeAdGuardScript {
                       }, 80);
                       return;
                     }
-                  }
-                  if (!appInBackground) {
-                    explicitUserPause = true;
                   }
                   reportMediaState(true);
                 });

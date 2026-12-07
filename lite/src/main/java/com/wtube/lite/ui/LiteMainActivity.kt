@@ -46,6 +46,7 @@ import com.wtube.lite.media.MediaCommand
 import com.wtube.lite.media.MediaPlaybackBus
 import com.wtube.lite.media.MediaPlaybackSnapshot
 import com.wtube.lite.web.LiteWebViewController
+import com.wtube.lite.web.WTubeWebView
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -56,11 +57,12 @@ class LiteMainActivity : AppCompatActivity() {
     private lateinit var quickMenuController: LiteQuickMenuController
     private lateinit var networkMonitor: NetworkMonitor
 
-    private var primaryWebView: WebView? = null
-    private var miniWebView: WebView? = null
+    private var primaryWebView: WTubeWebView? = null
+    private var miniWebView: WTubeWebView? = null
     private var lastMobileBrowseUrl: String = LiteConfig.YOUTUBE_MOBILE_URL
     private var latestMediaSnapshot: MediaPlaybackSnapshot? = null
     private var backgroundServiceStarted: Boolean = false
+    private var isActivityForeground: Boolean = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -123,6 +125,7 @@ class LiteMainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityForeground = true
         applyOrientationAndSystemBars()
         networkMonitor.start()
         webController.onResume()
@@ -138,9 +141,13 @@ class LiteMainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        isActivityForeground = false
         networkMonitor.stop()
         val keepPlayingBg = app.liteConfig.isBackgroundPlaybackEnabled(isTelevisionDevice()) &&
-            (latestMediaSnapshot?.isPlaying == true)
+            (latestMediaSnapshot?.isPlaying == true || backgroundServiceStarted)
+        val activeMediaWv = miniWebView ?: primaryWebView
+        primaryWebView?.setBackgroundPlaybackGuard(keepPlayingBg && activeMediaWv === primaryWebView)
+        miniWebView?.setBackgroundPlaybackGuard(keepPlayingBg && activeMediaWv === miniWebView)
         webController.onPause(allowBackgroundPlayback = keepPlayingBg)
         if (keepPlayingBg) {
             miniWebView?.evaluateJavascript(
@@ -288,6 +295,10 @@ class LiteMainActivity : AppCompatActivity() {
                     backgroundServiceStarted = false
                     latestMediaSnapshot = latestMediaSnapshot?.copy(isPlaying = false)
                     webController.dispatchMediaCommand(targetWv, MediaCommand.Stop)
+                    targetWv?.setBackgroundPlaybackGuard(false)
+                    if (!isActivityForeground) {
+                        targetWv?.onPause()
+                    }
                     BackgroundPlaybackService.stop(this)
                 }
                 else -> webController.dispatchMediaCommand(targetWv, command)
@@ -303,7 +314,10 @@ class LiteMainActivity : AppCompatActivity() {
         }
         latestMediaSnapshot = snapshot
         val enabled = app.liteConfig.isBackgroundPlaybackEnabled(isTelevisionDevice())
+        val activeMediaWv = miniWebView ?: primaryWebView
         if (!enabled) {
+            primaryWebView?.setBackgroundPlaybackGuard(false)
+            miniWebView?.setBackgroundPlaybackGuard(false)
             if (backgroundServiceStarted) {
                 backgroundServiceStarted = false
                 BackgroundPlaybackService.stop(this)
@@ -312,6 +326,8 @@ class LiteMainActivity : AppCompatActivity() {
         }
         if (snapshot.isPlaying || backgroundServiceStarted) {
             backgroundServiceStarted = true
+            primaryWebView?.setBackgroundPlaybackGuard(activeMediaWv === primaryWebView)
+            miniWebView?.setBackgroundPlaybackGuard(activeMediaWv === miniWebView)
             BackgroundPlaybackService.syncWithState(this, true, snapshot)
         }
     }
@@ -377,7 +393,7 @@ class LiteMainActivity : AppCompatActivity() {
             .setInterpolator(DecelerateInterpolator())
             .start()
 
-        val browseWv = WebView(this).apply {
+        val browseWv = WTubeWebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -429,6 +445,7 @@ class LiteMainActivity : AppCompatActivity() {
             return
         }
         miniWebView = null
+        wv.setBackgroundPlaybackGuard(false)
         binding.miniPlayerContainer.animate().cancel()
         binding.miniPlayerContainer.visibility = View.GONE
         binding.miniWebViewHost.removeAllViews()
@@ -637,6 +654,8 @@ class LiteMainActivity : AppCompatActivity() {
                     }
                 } else {
                     backgroundServiceStarted = false
+                    primaryWebView?.setBackgroundPlaybackGuard(false)
+                    miniWebView?.setBackgroundPlaybackGuard(false)
                     BackgroundPlaybackService.stop(this)
                 }
             },
