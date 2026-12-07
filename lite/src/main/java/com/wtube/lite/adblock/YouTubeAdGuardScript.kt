@@ -1,20 +1,38 @@
 package com.wtube.lite.adblock
 
+import com.wtube.lite.config.UiAppearanceOptions
+
 /**
  * Generates the document_start script injected natively via WebViewCompat.addDocumentStartJavaScript.
  * - Disables software AV1 (av01) negotiation so older TV Boxes & phones use hardware H.264/VP9 immediately
  * - Strips ad payloads from YouTube player/get_watch/next JSON (preventing ad-wait black screens)
  * - Returns fast valid 200 JSON stubs for blocked ad telemetry/ad_break calls
  * - Applies cosmetic CSS rules computed by adblock-rust and skips any residual ad slot
+ * - Applies W-Tube custom UI theme (OLED / Midnight / Classic), Shorts filter, clean UI, and playback speed
  */
 object YouTubeAdGuardScript {
 
-    fun buildDocumentStartScript(cosmeticCss: String): String {
-        val escapedCss = cosmeticCss
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "")
-            .replace("\r", "")
+    fun buildUiConfigJson(options: UiAppearanceOptions): String {
+        val bg = escapeJsString(options.theme.bgHex)
+        val surface = escapeJsString(options.theme.surfaceHex)
+        val accent = escapeJsString(options.theme.accentHex)
+        val glow = escapeJsString(options.theme.accentGlowCss)
+        val themeId = escapeJsString(options.theme.id)
+        return """{"themeId":"$themeId","bgHex":"$bg","surfaceHex":"$surface","accentHex":"$accent","accentGlowCss":"$glow","hideShorts":${options.hideShorts},"cleanInterface":${options.cleanInterface},"playbackSpeed":${options.playbackSpeed}}"""
+    }
+
+    private fun escapeJsString(raw: String): String = raw
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "")
+        .replace("\r", "")
+
+    fun buildDocumentStartScript(
+        cosmeticCss: String,
+        uiOptions: UiAppearanceOptions = UiAppearanceOptions()
+    ): String {
+        val escapedCss = escapeJsString(cosmeticCss)
+        val initialUiJson = buildUiConfigJson(uiOptions)
 
         return """
             (function() {
@@ -299,21 +317,128 @@ object YouTubeAdGuardScript {
                 });
               } catch (_) {}
 
-              // 6. Inject adblock-rust cosmetic CSS + base YouTube ad selectors
+              // 6. Inject adblock-rust cosmetic CSS + base YouTube ad selectors + W-Tube UI styling
               const BASE_CSS = "#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-slot-renderer,ytm-ad-slot-renderer,ytm-mealbar-promo-renderer,ytlr-ad-overlay,[data-ad-slot-id]{display:none!important;visibility:hidden!important;height:0!important;}";
               const RUST_CSS = "$escapedCss";
+              let currentUiConfig = $initialUiJson;
+              let appPaintedNotified = false;
 
-              function ensureStyles() {
-                if (document.getElementById("__wtube_adblock_css")) return;
-                const parent = document.head || document.documentElement;
-                if (!parent) return;
-                const style = document.createElement("style");
-                style.id = "__wtube_adblock_css";
-                style.textContent = BASE_CSS + RUST_CSS;
-                parent.appendChild(style);
+              function buildCustomUiCss(cfg) {
+                const isOledOrMidnight = cfg.themeId === "oled" || cfg.themeId === "midnight";
+                let css = ":root{--wt-bg:" + cfg.bgHex + ";--wt-surface:" + cfg.surfaceHex + ";--wt-accent:" + cfg.accentHex + ";--wt-accent-glow:" + cfg.accentGlowCss + ";}";
+                css += "html,body,ytlr-app,ytlr-browse-page,ytlr-watch-page,ytlr-search-page,ytm-app,#app,#page-manager{background-color:var(--wt-bg)!important;}";
+                if (isOledOrMidnight) {
+                  css += "ytm-mobile-topbar-renderer,ytm-pivot-bar-renderer,ytlr-surface-background{background-color:var(--wt-bg)!important;border-color:rgba(255,255,255,0.08)!important;}";
+                }
+                // TV & Mobile modern card corners + custom focus glow + accent progress bars
+                css += "ytlr-thumbnail-details,ytlr-thumbnail-details img,.ytm-media-item-thumbnail-container,ytm-thumbnail-cover{border-radius:12px!important;overflow:hidden!important;}";
+                css += "ytlr-tile-renderer[focused],ytlr-focused-item-outline,[data-wtube-focused='1']{box-shadow:0 0 0 2px var(--wt-accent),0 8px 24px var(--wt-accent-glow)!important;border-radius:14px!important;}";
+                css += ".ytp-play-progress,.ytp-scrubber-button,.ytm-progress-bar-played,.progress-bar-played,ytlr-progress-bar .ytlr-progress-bar__played{background-color:var(--wt-accent)!important;}";
+                css += "ytlr-progress-bar .ytlr-progress-bar__scrubber{background-color:var(--wt-accent)!important;box-shadow:0 0 10px var(--wt-accent-glow)!important;}";
+                css += ".ytp-chrome-bottom,.player-controls-bottom{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}";
+                // Subtle W-Tube micro-badge next to YouTube logo without shifting interactive controls
+                css += "ytm-logo::after,ytlr-logo-entity::after{content:'W';display:inline-flex;align-items:center;justify-content:center;margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--wt-accent);color:#fff;font-size:10px;font-weight:800;letter-spacing:0.06em;vertical-align:middle;line-height:1.3;}";
+                // Clean interface rules (hides Premium promos, mealbars, surveys, broken download/upsell clutter)
+                if (cfg.cleanInterface) {
+                  css += "ytm-mealbar-promo-renderer,ytlr-mealbar-promo-renderer,ytm-statement-banner-renderer,ytd-banner-promo-renderer,ytm-brand-video-shelf-renderer,ytlr-promo-banner-renderer,ytlr-toast-renderer[data-promo],ytm-clarification-renderer,ytm-info-panel-container-renderer,ytm-merch-shelf-renderer,[data-wtube-clutter='1']{display:none!important;height:0!important;margin:0!important;padding:0!important;}";
+                }
+                // Hide Shorts rules (live-toggleable without reload)
+                if (cfg.hideShorts) {
+                  css += "ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],[data-wtube-shorts='1']{display:none!important;height:0!important;margin:0!important;padding:0!important;}";
+                }
+                return css;
               }
 
-              // 7. Instant residual ad-skipper on <video>
+              function ensureStyles() {
+                const parent = document.head || document.documentElement;
+                if (!parent) return;
+                if (!document.getElementById("__wtube_adblock_css")) {
+                  const style = document.createElement("style");
+                  style.id = "__wtube_adblock_css";
+                  style.textContent = BASE_CSS + RUST_CSS;
+                  parent.appendChild(style);
+                }
+                let uiStyle = document.getElementById("__wtube_custom_ui_css");
+                if (!uiStyle) {
+                  uiStyle = document.createElement("style");
+                  uiStyle.id = "__wtube_custom_ui_css";
+                  parent.appendChild(uiStyle);
+                }
+                const desiredCss = buildCustomUiCss(currentUiConfig);
+                if (uiStyle.textContent !== desiredCss) {
+                  uiStyle.textContent = desiredCss;
+                }
+              }
+
+              function syncDynamicDomFilters() {
+                // Tag Shorts shelves/tabs/cards safely across all WebView versions
+                if (currentUiConfig.hideShorts) {
+                  const shortsLinks = document.querySelectorAll("a[href*='/shorts/']");
+                  for (let i = 0; i < shortsLinks.length; i++) {
+                    const card = shortsLinks[i].closest("ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytlr-tile-renderer,ytm-reel-shelf-renderer");
+                    if (card) card.setAttribute("data-wtube-shorts", "1");
+                  }
+                  const pivotItems = document.querySelectorAll("ytm-pivot-bar-item-renderer,ytlr-guide-entry-renderer");
+                  for (let i = 0; i < pivotItems.length; i++) {
+                    const el = pivotItems[i];
+                    const txt = (el.textContent || "").trim().toLowerCase();
+                    if (txt === "shorts") {
+                      el.setAttribute("data-wtube-shorts", "1");
+                    }
+                  }
+                  const shelves = document.querySelectorAll("ytlr-shelf-renderer,ytm-item-section-renderer,ytm-rich-section-renderer");
+                  for (let i = 0; i < shelves.length; i++) {
+                    const s = shelves[i];
+                    if (s.querySelector("ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,a[href*='/shorts/']") &&
+                        (s.textContent || "").toLowerCase().indexOf("shorts") !== -1) {
+                      s.setAttribute("data-wtube-shorts", "1");
+                    }
+                  }
+                } else {
+                  const tagged = document.querySelectorAll("[data-wtube-shorts='1']");
+                  for (let i = 0; i < tagged.length; i++) {
+                    tagged[i].removeAttribute("data-wtube-shorts");
+                  }
+                }
+
+                // Tag non-functional download / Premium upsell buttons when cleanInterface is on
+                if (currentUiConfig.cleanInterface) {
+                  const clutterBtns = document.querySelectorAll("ytm-button-renderer button,ytm-download-button-renderer");
+                  for (let i = 0; i < clutterBtns.length; i++) {
+                    const b = clutterBtns[i];
+                    const label = ((b.getAttribute("aria-label") || "") + " " + (b.textContent || "")).toLowerCase();
+                    if (label.indexOf("descargar") !== -1 || label.indexOf("download") !== -1 || label.indexOf("prueba premium") !== -1) {
+                      const host = b.closest("ytm-download-button-renderer,ytm-button-renderer") || b;
+                      host.setAttribute("data-wtube-clutter", "1");
+                    }
+                  }
+                }
+              }
+
+              function checkAppPainted() {
+                if (appPaintedNotified) return;
+                const readyNode = document.querySelector(
+                  "ytlr-tile-renderer,ytlr-browse-page ytlr-shelf-renderer,ytlr-watch-page,#movie_player video,ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-watch-flexy,form[action*='signin']"
+                );
+                if (readyNode) {
+                  appPaintedNotified = true;
+                  try {
+                    if (window.__wtubeBridge && typeof window.__wtubeBridge.notifyAppPainted === "function") {
+                      window.__wtubeBridge.notifyAppPainted();
+                    }
+                  } catch (_) {}
+                }
+              }
+
+              window.__wtubeApplyUiConfig = function(nextCfg) {
+                if (!nextCfg || typeof nextCfg !== "object") return;
+                currentUiConfig = nextCfg;
+                ensureStyles();
+                syncDynamicDomFilters();
+                checkPlayer();
+              };
+
+              // 7. Instant residual ad-skipper + persistent playback speed on <video>
               let mutedByUs = false;
               const SKIP_SELECTORS = [
                 ".ytp-ad-skip-button",
@@ -324,17 +449,25 @@ object YouTubeAdGuardScript {
               ];
               function checkPlayer() {
                 ensureStyles();
+                syncDynamicDomFilters();
+                checkAppPainted();
                 const player = document.querySelector("#movie_player, #ytlr-player__player-container-player, .html5-video-player");
                 const isAd = player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"));
-                const video = player ? player.querySelector("video") : null;
+                const video = (player ? player.querySelector("video") : null) || document.querySelector("video");
                 if (isAd && video) {
                   if (!video.muted) { mutedByUs = true; video.muted = true; }
                   if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {
                     try { video.currentTime = video.duration; } catch (_) {}
                   }
-                } else if (!isAd && video && mutedByUs) {
-                  mutedByUs = false;
-                  video.muted = false;
+                } else if (!isAd && video) {
+                  if (mutedByUs) {
+                    mutedByUs = false;
+                    video.muted = false;
+                  }
+                  const targetRate = Number(currentUiConfig.playbackSpeed) || 1.0;
+                  if (Math.abs(video.playbackRate - targetRate) > 0.01 && !video.paused) {
+                    try { video.playbackRate = targetRate; } catch (_) {}
+                  }
                 }
                 for (let i = 0; i < SKIP_SELECTORS.length; i++) {
                   const btn = document.querySelector(SKIP_SELECTORS[i]);
@@ -352,7 +485,7 @@ object YouTubeAdGuardScript {
                 const root = document.documentElement || document.body;
                 if (!root) { setTimeout(bootObserver, 30); return; }
                 ensureStyles();
-                obs.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+                obs.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "focused"] });
                 checkPlayer();
               }
               bootObserver();

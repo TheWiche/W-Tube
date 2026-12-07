@@ -22,6 +22,52 @@ enum class EffectiveMode {
     MOBILE
 }
 
+enum class UiTheme(
+    val id: String,
+    val displayName: String,
+    val bgHex: String,
+    val surfaceHex: String,
+    val accentHex: String,
+    val accentGlowCss: String
+) {
+    OLED(
+        id = "oled",
+        displayName = "Negro OLED",
+        bgHex = "#000000",
+        surfaceHex = "#0B0B10",
+        accentHex = "#FF2E4C",
+        accentGlowCss = "rgba(255, 46, 76, 0.38)"
+    ),
+    MIDNIGHT(
+        id = "midnight",
+        displayName = "Azul Noche",
+        bgHex = "#060B16",
+        surfaceHex = "#0F172A",
+        accentHex = "#38BDF8",
+        accentGlowCss = "rgba(56, 189, 248, 0.36)"
+    ),
+    CLASSIC(
+        id = "classic",
+        displayName = "Oscuro Suave",
+        bgHex = "#0C0C10",
+        surfaceHex = "#16161E",
+        accentHex = "#E62117",
+        accentGlowCss = "rgba(230, 33, 23, 0.35)"
+    );
+
+    companion object {
+        fun fromId(id: String?): UiTheme =
+            entries.firstOrNull { it.id == id } ?: OLED
+    }
+}
+
+data class UiAppearanceOptions(
+    val theme: UiTheme = UiTheme.OLED,
+    val hideShorts: Boolean = false,
+    val cleanInterface: Boolean = true,
+    val playbackSpeed: Float = 1.0f
+)
+
 enum class UserAgentProfile(
     val id: String,
     val displayName: String,
@@ -61,6 +107,64 @@ class LiteConfig(context: Context) {
             prefs.edit().putString(KEY_EXPERIENCE_MODE, value.id).apply()
         }
 
+    var uiTheme: UiTheme
+        get() = UiTheme.fromId(prefs.getString(KEY_UI_THEME, null))
+        set(value) {
+            prefs.edit().putString(KEY_UI_THEME, value.id).apply()
+        }
+
+    var hideShorts: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_SHORTS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HIDE_SHORTS, value).apply()
+        }
+
+    var cleanInterface: Boolean
+        get() = prefs.getBoolean(KEY_CLEAN_INTERFACE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CLEAN_INTERFACE, value).apply()
+        }
+
+    var playbackSpeed: Float
+        get() = normalizePlaybackSpeed(prefs.getFloat(KEY_PLAYBACK_SPEED, 1.0f))
+        set(value) {
+            prefs.edit().putFloat(KEY_PLAYBACK_SPEED, normalizePlaybackSpeed(value)).apply()
+        }
+
+    fun currentAppearanceOptions(): UiAppearanceOptions = UiAppearanceOptions(
+        theme = uiTheme,
+        hideShorts = hideShorts,
+        cleanInterface = cleanInterface,
+        playbackSpeed = playbackSpeed
+    )
+
+    fun nextUiTheme(): UiTheme {
+        val all = UiTheme.entries
+        val next = all[(uiTheme.ordinal + 1) % all.size]
+        uiTheme = next
+        return next
+    }
+
+    fun toggleHideShorts(): Boolean {
+        val next = !hideShorts
+        hideShorts = next
+        return next
+    }
+
+    fun toggleCleanInterface(): Boolean {
+        val next = !cleanInterface
+        cleanInterface = next
+        return next
+    }
+
+    fun nextPlaybackSpeed(): Float {
+        val current = playbackSpeed
+        val idx = PLAYBACK_SPEEDS.indexOfFirst { kotlin.math.abs(it - current) < 0.01f }
+        val next = PLAYBACK_SPEEDS[(idx + 1) % PLAYBACK_SPEEDS.size]
+        playbackSpeed = next
+        return next
+    }
+
     fun nextUserAgentProfile(): UserAgentProfile {
         val all = UserAgentProfile.entries
         val next = all[(activeUserAgentProfile.ordinal + 1) % all.size]
@@ -88,6 +192,24 @@ class LiteConfig(context: Context) {
         private const val PREFS_NAME = "wtube_lite_config"
         private const val KEY_UA_PROFILE = "ua_profile"
         private const val KEY_EXPERIENCE_MODE = "experience_mode"
+        private const val KEY_UI_THEME = "ui_theme"
+        private const val KEY_HIDE_SHORTS = "hide_shorts"
+        private const val KEY_CLEAN_INTERFACE = "clean_interface"
+        private const val KEY_PLAYBACK_SPEED = "playback_speed"
+
+        val PLAYBACK_SPEEDS = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+
+        fun normalizePlaybackSpeed(raw: Float): Float =
+            PLAYBACK_SPEEDS.firstOrNull { kotlin.math.abs(it - raw) < 0.01f } ?: 1.0f
+
+        fun formatSpeedLabel(speed: Float): String {
+            val normalized = normalizePlaybackSpeed(speed)
+            return if (normalized % 1.0f == 0f) {
+                "${normalized.toInt()}.0x"
+            } else {
+                "${normalized}x"
+            }
+        }
 
         private val ALLOWED_HOST_SUFFIXES = listOf(
             "youtube.com",

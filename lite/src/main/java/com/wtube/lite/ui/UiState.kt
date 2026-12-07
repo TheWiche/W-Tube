@@ -1,10 +1,7 @@
 package com.wtube.lite.ui
 
 sealed class BrowserUiState {
-    data class Loading(
-        val progressPercent: Int = 10,
-        val statusMessage: String? = null
-    ) : BrowserUiState()
+    data object Loading : BrowserUiState()
 
     data object Ready : BrowserUiState()
 

@@ -1,5 +1,6 @@
 package com.wtube.lite.config
 
+import com.wtube.lite.adblock.YouTubeAdGuardScript
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,5 +66,33 @@ class LiteConfigTest {
         assertEquals(UserAgentProfile.TIZEN_SMART_TV, UserAgentProfile.fromId(null))
         assertEquals(UserAgentProfile.TIZEN_SMART_TV, UserAgentProfile.fromId("unknown"))
         assertEquals(UserAgentProfile.COBALT_ANDROID_TV, UserAgentProfile.fromId("cobalt_android_tv"))
+    }
+
+    @Test
+    fun `ui theme and playback speed helpers handle defaults and formatting`() {
+        assertEquals(UiTheme.OLED, UiTheme.fromId(null))
+        assertEquals(UiTheme.OLED, UiTheme.fromId("invalid"))
+        assertEquals(UiTheme.MIDNIGHT, UiTheme.fromId("midnight"))
+
+        assertEquals(1.0f, LiteConfig.normalizePlaybackSpeed(99.0f), 0.001f)
+        assertEquals(1.25f, LiteConfig.normalizePlaybackSpeed(1.25f), 0.001f)
+        assertEquals("1.0x", LiteConfig.formatSpeedLabel(1.0f))
+        assertEquals("1.5x", LiteConfig.formatSpeedLabel(1.5f))
+    }
+
+    @Test
+    fun `document start script embeds UI options and bridge hooks`() {
+        val options = UiAppearanceOptions(
+            theme = UiTheme.MIDNIGHT,
+            hideShorts = true,
+            cleanInterface = true,
+            playbackSpeed = 1.5f
+        )
+        val script = YouTubeAdGuardScript.buildDocumentStartScript(".ad{display:none}", options)
+        assertTrue(script.contains("\"themeId\":\"midnight\""))
+        assertTrue(script.contains("\"hideShorts\":true"))
+        assertTrue(script.contains("\"playbackSpeed\":1.5"))
+        assertTrue(script.contains("window.__wtubeApplyUiConfig"))
+        assertTrue(script.contains("notifyAppPainted"))
     }
 }

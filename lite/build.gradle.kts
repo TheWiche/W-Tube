@@ -19,8 +19,8 @@ android {
         applicationId = "com.wtube.lite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1-lite"
+        versionCode = 3
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

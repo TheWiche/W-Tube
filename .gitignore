@@ -4,7 +4,6 @@
 /.idea/
 .DS_Store
 /build
-/app/build
 captures
 .externalNativeBuild
 .cxx
@@ -13,7 +12,6 @@ captures
 *.jks
 *.keystore
 keystore.properties
-extensions/*.xpi
 /lite/build
 native/wtube_adblock_rs/target/
 

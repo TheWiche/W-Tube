@@ -1,40 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">W-Tube Lite</string>
+    <string name="app_name">W-Tube</string>
 
-    <string name="loading_title">W-Tube Lite</string>
-    <string name="loading_subtitle">Iniciando YouTube TV con adblock-rust…</string>
-    <string name="loading_subtitle_mobile">Iniciando YouTube con adblock-rust…</string>
-    <string name="loading_adblock">Cargando motor nativo adblock-rust…</string>
-    <string name="loading_adblock_active">adblock-rust activo (%1$d reglas)</string>
+    <string name="loading_title">W-Tube</string>
 
     <string name="error_title">Sin conexión</string>
     <string name="error_default_message">No se pudo conectar con YouTube. Verifica tu red Wi-Fi o cable Ethernet.</string>
     <string name="error_retry">Reintentar</string>
-    <string name="error_open_menu">Menú rápido</string>
+    <string name="error_open_menu">Panel W-Tube</string>
 
-    <string name="quick_menu_title">Menú rápido</string>
-    <string name="quick_menu_hint">Atajo: mantén pulsado Atrás o pulsa Menú</string>
-    <string name="quick_menu_adblock_loading">adblock-rust: cargando reglas…</string>
-    <string name="quick_menu_adblock_active">adblock-rust (%1$d) • WebView %2$s</string>
+    <string name="quick_menu_title">Panel W-Tube</string>
+    <string name="quick_menu_hint">Mantén Atrás o pulsa Menú para abrir/cerrar</string>
+    <string name="quick_menu_section_style">Diseño y reproducción</string>
+    <string name="quick_menu_section_system">Sistema y cuenta</string>
+    <string name="quick_menu_adblock_loading">adblock-rust · iniciando…</string>
+    <string name="quick_menu_adblock_active">adblock-rust (%1$d) · WebView %2$s</string>
     <string name="quick_menu_adblock_error">adblock-rust error: %1$s</string>
 
+    <string name="action_theme">Tema: %1$s</string>
+    <string name="action_toggle_shorts">Ocultar Shorts: %1$s</string>
+    <string name="action_toggle_clean_ui">Interfaz limpia: %1$s</string>
+    <string name="action_playback_speed">Velocidad: %1$s</string>
     <string name="action_reload">Recargar YouTube</string>
-    <string name="action_update_filters">Actualizar filtros ahora</string>
+    <string name="action_update_filters">Actualizar filtros</string>
     <string name="action_switch_mode">Modo: %1$s</string>
     <string name="action_switch_ua">Perfil TV: %1$s</string>
     <string name="action_clear_cache">Limpiar caché</string>
     <string name="action_sign_out">Cerrar sesión</string>
-    <string name="action_exit_app">Salir de W-Tube Lite</string>
-    <string name="action_close_menu">Volver a YouTube</string>
+    <string name="action_exit_app">Salir de W-Tube</string>
+    <string name="action_close_menu">Volver</string>
+
+    <string name="state_on">Activado</string>
+    <string name="state_off">Desactivado</string>
 
     <string name="feedback_cache_cleared">Caché eliminada. Tu sesión y reglas siguen intactas.</string>
     <string name="feedback_signed_out">Sesión cerrada y datos del sitio eliminados.</string>
-    <string name="feedback_mode_switched">Modo cambiado a %1$s…</string>
-    <string name="feedback_updating_filters">Actualizando filtros desde uAssetsCDN…</string>
+    <string name="feedback_mode_switched">Modo cambiado a %1$s</string>
+    <string name="feedback_updating_filters">Actualizando filtros en segundo plano…</string>
+
+    <string name="osd_theme_changed">Tema: %1$s</string>
+    <string name="osd_shorts_changed">Ocultar Shorts: %1$s</string>
+    <string name="osd_clean_ui_changed">Interfaz limpia: %1$s</string>
+    <string name="osd_speed_changed">Velocidad: %1$s</string>
 
     <string name="exit_hint_double_back">Pulsa Atrás otra vez para salir</string>
-    <string name="exit_dialog_title">¿Salir de W-Tube Lite?</string>
+    <string name="exit_dialog_title">¿Salir de W-Tube?</string>
     <string name="exit_dialog_subtitle">Se detendrá la reproducción actual.</string>
     <string name="exit_dialog_stay">Seguir viendo</string>
     <string name="exit_dialog_confirm">Salir</string>

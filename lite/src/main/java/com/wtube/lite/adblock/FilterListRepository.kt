@@ -35,6 +35,13 @@ class FilterListRepository(context: Context) {
     @Volatile
     private var engine: AdblockRustEngine? = null
 
+    fun prewarmAsync() {
+        if (engine != null) return
+        scope.launch {
+            runCatching { ensureInitialized() }
+        }
+    }
+
     fun ensureInitialized(): AdblockRustEngine {
         engine?.let { return it }
         synchronized(this) {
@@ -103,7 +110,7 @@ class FilterListRepository(context: Context) {
             connectTimeout = 8000
             readTimeout = 12000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "W-Tube-Lite/1.0")
+            setRequestProperty("User-Agent", "W-Tube/2.0")
         }
         return try {
             if (conn.responseCode in 200..299) {

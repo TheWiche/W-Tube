@@ -4,7 +4,9 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +14,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -23,9 +26,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.wtube.lite.R
 import com.wtube.lite.WTubeLiteApplication
-import com.wtube.lite.adblock.AdblockStatus
 import com.wtube.lite.config.EffectiveMode
 import com.wtube.lite.config.LiteConfig
+import com.wtube.lite.config.UiTheme
 import com.wtube.lite.databinding.ActivityLiteMainBinding
 import com.wtube.lite.input.KeyDecision
 import com.wtube.lite.input.RemoteKeyAction
@@ -43,7 +46,19 @@ class LiteMainActivity : AppCompatActivity() {
     private val remoteKeyMapper = RemoteKeyMapper()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val hideExitHintRunnable = Runnable {
-        binding.exitHintPill.visibility = View.GONE
+        binding.exitHintPill.animate()
+            .alpha(0f)
+            .setDuration(150L)
+            .withEndAction { binding.exitHintPill.visibility = View.GONE }
+            .start()
+    }
+    private val hideOsdToastRunnable = Runnable {
+        binding.osdToastPill.animate()
+            .alpha(0f)
+            .translationY(-10f)
+            .setDuration(180L)
+            .withEndAction { binding.osdToastPill.visibility = View.GONE }
+            .start()
     }
 
     private val app: WTubeLiteApplication
@@ -56,6 +71,7 @@ class LiteMainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupWebController()
+        applyNativeTheme(app.liteConfig.uiTheme)
         configureWindowAndInsets()
         applyOrientationAndSystemBars()
         setupQuickMenu()
@@ -99,7 +115,7 @@ class LiteMainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacks(hideExitHintRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
         networkMonitor.stop()
         webController.destroy()
         super.onDestroy()
@@ -186,6 +202,17 @@ class LiteMainActivity : AppCompatActivity() {
         )
     }
 
+    private fun applyNativeTheme(theme: UiTheme) {
+        val bgColor = Color.parseColor(theme.bgHex)
+        val accentColor = Color.parseColor(theme.accentHex)
+        binding.rootContainer.setBackgroundColor(bgColor)
+        binding.loadingOverlay.setBackgroundColor(bgColor)
+        binding.errorOverlay.setBackgroundColor(bgColor)
+        binding.loadingSpinner.indeterminateTintList = ColorStateList.valueOf(accentColor)
+        window.navigationBarColor = bgColor
+        window.statusBarColor = bgColor
+    }
+
     private fun configureWindowAndInsets() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { view, insets ->
@@ -244,6 +271,12 @@ class LiteMainActivity : AppCompatActivity() {
             onModeChanged = {
                 applyOrientationAndSystemBars()
                 remoteKeyMapper.resetBackExitTimer()
+            },
+            onThemeChanged = { theme ->
+                applyNativeTheme(theme)
+            },
+            onShowOsdToast = { message ->
+                showOsdToast(message)
             },
             onRequestExitApp = { finish() },
             onVisibilityChanged = { visible ->
@@ -345,20 +378,6 @@ class LiteMainActivity : AppCompatActivity() {
                 }
                 launch {
                     app.filterRepository.status.collect { status ->
-                        when (status) {
-                            AdblockStatus.Loading -> {
-                                binding.loadingExtensionText.text = getString(R.string.loading_adblock)
-                            }
-                            is AdblockStatus.Active -> {
-                                binding.loadingExtensionText.text = getString(
-                                    R.string.loading_adblock_active,
-                                    status.ruleCount
-                                )
-                            }
-                            is AdblockStatus.Error -> {
-                                binding.loadingExtensionText.text = status.message
-                            }
-                        }
                         if (quickMenuController.isVisible) {
                             quickMenuController.updateAdblockBadge(status)
                         }
@@ -370,25 +389,31 @@ class LiteMainActivity : AppCompatActivity() {
 
     private fun renderUiState(state: BrowserUiState) {
         when (state) {
-            is BrowserUiState.Loading -> {
+            BrowserUiState.Loading -> {
+                binding.loadingOverlay.animate().cancel()
+                binding.loadingOverlay.alpha = 1f
                 binding.loadingOverlay.visibility = View.VISIBLE
                 binding.errorOverlay.visibility = View.GONE
-                binding.loadingProgressBar.progress = state.progressPercent
-                val subtitleRes = if (webController.effectiveMode.value == EffectiveMode.TV) {
-                    R.string.loading_subtitle
-                } else {
-                    R.string.loading_subtitle_mobile
-                }
-                binding.loadingSubtitleText.text = state.statusMessage ?: getString(subtitleRes)
             }
             BrowserUiState.Ready -> {
-                binding.loadingOverlay.visibility = View.GONE
                 binding.errorOverlay.visibility = View.GONE
+                if (binding.loadingOverlay.visibility == View.VISIBLE) {
+                    binding.loadingOverlay.animate()
+                        .alpha(0f)
+                        .setDuration(220L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction {
+                            binding.loadingOverlay.visibility = View.GONE
+                            binding.loadingOverlay.alpha = 1f
+                        }
+                        .start()
+                }
                 if (!hasBlockingOverlay()) {
                     binding.webView.requestFocus()
                 }
             }
             is BrowserUiState.OfflineError -> {
+                binding.loadingOverlay.animate().cancel()
                 binding.loadingOverlay.visibility = View.GONE
                 binding.errorOverlay.visibility = View.VISIBLE
                 binding.errorMessageText.text = state.reason
@@ -400,8 +425,30 @@ class LiteMainActivity : AppCompatActivity() {
 
     private fun showDoubleBackHint() {
         mainHandler.removeCallbacks(hideExitHintRunnable)
+        binding.exitHintPill.animate().cancel()
+        binding.exitHintPill.alpha = 0f
         binding.exitHintPill.visibility = View.VISIBLE
+        binding.exitHintPill.animate()
+            .alpha(1f)
+            .setDuration(150L)
+            .start()
         mainHandler.postDelayed(hideExitHintRunnable, LiteConfig.BACK_EXIT_WINDOW_MS)
+    }
+
+    private fun showOsdToast(message: String) {
+        mainHandler.removeCallbacks(hideOsdToastRunnable)
+        binding.osdToastPill.animate().cancel()
+        binding.osdToastPill.text = message
+        binding.osdToastPill.alpha = 0f
+        binding.osdToastPill.translationY = -12f
+        binding.osdToastPill.visibility = View.VISIBLE
+        binding.osdToastPill.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(160L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        mainHandler.postDelayed(hideOsdToastRunnable, OSD_TOAST_DURATION_MS)
     }
 
     private fun showExitConfirmation() {
@@ -441,5 +488,9 @@ class LiteMainActivity : AppCompatActivity() {
         val now = SystemClock.uptimeMillis()
         binding.webView.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0))
         binding.webView.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0))
+    }
+
+    companion object {
+        private const val OSD_TOAST_DURATION_MS = 1800L
     }
 }

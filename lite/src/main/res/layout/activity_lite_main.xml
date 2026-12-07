@@ -23,28 +23,27 @@
         android:background="#000000"
         android:visibility="gone" />
 
-    <!-- Discrete edge shortcut shown only on non-TV touchscreen devices -->
-    <TextView
+    <!-- Discreet floating action button shown only on touchscreen phones/tablets -->
+    <ImageButton
         android:id="@+id/btnTouchQuickMenu"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|center_vertical"
-        android:layout_marginEnd="8dp"
-        android:alpha="0.55"
-        android:background="@drawable/bg_exit_hint"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="66dp"
+        android:alpha="0.72"
+        android:background="@drawable/bg_touch_fab"
         android:clickable="true"
+        android:contentDescription="@string/quick_menu_title"
+        android:elevation="4dp"
         android:focusable="false"
         android:focusableInTouchMode="false"
-        android:paddingStart="10dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="6dp"
-        android:text="@string/quick_menu_title"
-        android:textColor="@color/tv_text_primary"
-        android:textSize="11sp"
+        android:padding="10dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_menu_tune"
         android:visibility="gone" />
 
-    <!-- High-contrast dark loading overlay -->
+    <!-- Minimal, unified startup splash without technical adblock clutter -->
     <LinearLayout
         android:id="@+id/loadingOverlay"
         android:layout_width="match_parent"
@@ -52,53 +51,34 @@
         android:background="@color/tv_background"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="48dp"
+        android:padding="36dp"
         android:visibility="visible">
 
         <ImageView
-            android:layout_width="88dp"
-            android:layout_height="88dp"
+            android:id="@+id/loadingMark"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_wtube_mark" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
+            android:letterSpacing="0.04"
             android:text="@string/loading_title"
             android:textColor="@color/tv_text_primary"
-            android:textSize="28sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/loadingSubtitleText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/loading_subtitle"
-            android:textColor="@color/tv_text_secondary"
-            android:textSize="16sp" />
-
         <ProgressBar
-            android:id="@+id/loadingProgressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="280dp"
-            android:layout_height="6dp"
-            android:layout_marginTop="24dp"
-            android:indeterminate="false"
-            android:max="100"
-            android:progress="15"
-            android:progressBackgroundTint="@color/tv_surface_elevated"
-            android:progressTint="@color/tv_accent_red" />
-
-        <TextView
-            android:id="@+id/loadingExtensionText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/loading_adblock"
-            android:textColor="@color/tv_status_ok"
-            android:textSize="14sp" />
+            android:id="@+id/loadingSpinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginTop="20dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/tv_accent_red" />
     </LinearLayout>
 
     <!-- D-Pad usable offline / connection error screen -->
@@ -109,60 +89,67 @@
         android:background="@color/tv_background"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="48dp"
+        android:padding="36dp"
         android:visibility="gone">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginBottom="14dp"
+            android:contentDescription="@string/error_title"
+            android:src="@drawable/ic_wifi_off" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/error_title"
             android:textColor="@color/tv_text_primary"
-            android:textSize="30sp"
+            android:textSize="26sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/errorMessageText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
-            android:maxWidth="520dp"
+            android:maxWidth="460dp"
             android:text="@string/error_default_message"
             android:textColor="@color/tv_text_secondary"
-            android:textSize="17sp" />
+            android:textSize="15sp" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="24dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnRetry"
-                android:layout_width="156dp"
-                android:layout_height="52dp"
+                android:layout_width="148dp"
+                android:layout_height="48dp"
                 android:layout_marginEnd="12dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
                 android:text="@string/error_retry"
                 android:textAllCaps="false"
                 android:textColor="@color/tv_text_primary"
-                android:textSize="16sp" />
+                android:textSize="15sp" />
 
             <Button
                 android:id="@+id/btnErrorQuickMenu"
-                android:layout_width="156dp"
-                android:layout_height="52dp"
+                android:layout_width="148dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
                 android:text="@string/error_open_menu"
                 android:textAllCaps="false"
                 android:textColor="@color/tv_text_primary"
-                android:textSize="16sp" />
+                android:textSize="15sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Side Quick Menu accessible via Long-Press Back, Menu key, or touch pill -->
+    <!-- Modern Slide-in W-Tube Quick Menu -->
     <FrameLayout
         android:id="@+id/quickMenuOverlay"
         android:layout_width="match_parent"
@@ -174,12 +161,13 @@
         android:visibility="gone">
 
         <ScrollView
-            android:layout_width="340dp"
+            android:id="@+id/quickMenuPanel"
+            android:layout_width="328dp"
             android:layout_height="wrap_content"
             android:layout_gravity="end|center_vertical"
-            android:layout_margin="16dp"
+            android:layout_margin="14dp"
             android:background="@drawable/bg_quick_menu_panel"
-            android:padding="18dp"
+            android:padding="16dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -187,82 +175,146 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/quick_menu_title"
-                    android:textColor="@color/tv_text_primary"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/quick_menu_hint"
-                    android:textColor="@color/tv_text_secondary"
-                    android:textSize="12sp" />
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginEnd="10dp"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/ic_wtube_mark" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/quick_menu_title"
+                            android:textColor="@color/tv_text_primary"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/quick_menu_hint"
+                            android:textColor="@color/tv_text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/quickMenuAdblockBadge"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="@color/tv_surface_elevated"
-                    android:padding="10dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_badge_pill"
+                    android:paddingStart="10dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="6dp"
                     android:text="@string/quick_menu_adblock_loading"
                     android:textColor="@color/tv_status_ok"
-                    android:textSize="13sp" />
+                    android:textSize="11sp" />
+
+                <TextView
+                    style="@style/WTubeQuickMenuSectionLabel"
+                    android:text="@string/quick_menu_section_style" />
 
                 <Button
-                    android:id="@+id/btnQuickReload"
+                    android:id="@+id/btnQuickTheme"
                     style="@style/WTubeQuickMenuButton"
-                    android:text="@string/action_reload" />
+                    android:drawableStart="@drawable/ic_palette"
+                    android:text="@string/action_theme" />
 
                 <Button
-                    android:id="@+id/btnQuickUpdateFilters"
+                    android:id="@+id/btnQuickHideShorts"
                     style="@style/WTubeQuickMenuButton"
-                    android:text="@string/action_update_filters" />
+                    android:drawableStart="@drawable/ic_shorts_off"
+                    android:text="@string/action_toggle_shorts" />
+
+                <Button
+                    android:id="@+id/btnQuickCleanUi"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_sparkles"
+                    android:text="@string/action_toggle_clean_ui" />
+
+                <Button
+                    android:id="@+id/btnQuickSpeed"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_speed"
+                    android:text="@string/action_playback_speed" />
 
                 <Button
                     android:id="@+id/btnQuickSwitchMode"
                     style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_tv_mode"
                     android:text="@string/action_switch_mode" />
 
                 <Button
                     android:id="@+id/btnQuickSwitchUa"
                     style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_tv_mode"
                     android:text="@string/action_switch_ua" />
+
+                <TextView
+                    style="@style/WTubeQuickMenuSectionLabel"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/quick_menu_section_system" />
+
+                <Button
+                    android:id="@+id/btnQuickReload"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_reload"
+                    android:text="@string/action_reload" />
+
+                <Button
+                    android:id="@+id/btnQuickUpdateFilters"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_shield_check"
+                    android:text="@string/action_update_filters" />
 
                 <Button
                     android:id="@+id/btnQuickClearCache"
                     style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_broom"
                     android:text="@string/action_clear_cache" />
 
                 <Button
                     android:id="@+id/btnQuickSignOut"
                     style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_logout"
                     android:text="@string/action_sign_out" />
 
                 <Button
                     android:id="@+id/btnQuickExitApp"
                     style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_power"
                     android:text="@string/action_exit_app" />
 
                 <Button
                     android:id="@+id/btnQuickCloseMenu"
                     style="@style/WTubeQuickMenuButton"
                     android:layout_marginBottom="0dp"
+                    android:drawableStart="@drawable/ic_close"
                     android:text="@string/action_close_menu" />
 
                 <TextView
                     android:id="@+id/quickMenuFeedback"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:textColor="@color/tv_text_secondary"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
@@ -277,61 +329,79 @@
         android:visibility="gone">
 
         <LinearLayout
-            android:layout_width="340dp"
+            android:layout_width="320dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:background="@drawable/bg_quick_menu_panel"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:padding="22dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/exit_dialog_title"
                 android:textColor="@color/tv_text_primary"
-                android:textSize="22sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:text="@string/exit_dialog_subtitle"
                 android:textColor="@color/tv_text_secondary"
-                android:textSize="15sp" />
+                android:textSize="14sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="20dp"
                 android:gravity="end"
                 android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/btnExitCancel"
-                    android:layout_width="160dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="12dp"
+                    android:layout_width="144dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="10dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
                     android:text="@string/exit_dialog_stay"
                     android:textAllCaps="false"
                     android:textColor="@color/tv_text_primary"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
 
                 <Button
                     android:id="@+id/btnExitConfirm"
-                    android:layout_width="120dp"
-                    android:layout_height="48dp"
+                    android:layout_width="112dp"
+                    android:layout_height="44dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
                     android:text="@string/exit_dialog_confirm"
                     android:textAllCaps="false"
                     android:textColor="@color/tv_text_primary"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
+
+    <!-- Subtle top OSD feedback pill when changing theme/speed/filters -->
+    <TextView
+        android:id="@+id/osdToastPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/bg_exit_hint"
+        android:elevation="10dp"
+        android:paddingStart="18dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/tv_text_primary"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Subtle bottom pill shown on first Back press on YouTube home screen -->
     <TextView
@@ -347,7 +417,7 @@
         android:paddingBottom="10dp"
         android:text="@string/exit_hint_double_back"
         android:textColor="@color/tv_text_primary"
-        android:textSize="15sp"
+        android:textSize="14sp"
         android:visibility="gone" />
 
 </FrameLayout>
