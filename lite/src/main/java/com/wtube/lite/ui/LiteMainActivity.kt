@@ -1,5 +1,6 @@
 package com.wtube.lite.ui
 
+import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -12,9 +13,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -34,6 +38,7 @@ import com.wtube.lite.input.KeyDecision
 import com.wtube.lite.input.RemoteKeyAction
 import com.wtube.lite.input.RemoteKeyMapper
 import com.wtube.lite.web.LiteWebViewController
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 class LiteMainActivity : AppCompatActivity() {
@@ -42,6 +47,10 @@ class LiteMainActivity : AppCompatActivity() {
     private lateinit var webController: LiteWebViewController
     private lateinit var quickMenuController: LiteQuickMenuController
     private lateinit var networkMonitor: NetworkMonitor
+
+    private var primaryWebView: WebView? = null
+    private var miniWebView: WebView? = null
+    private var lastMobileBrowseUrl: String = LiteConfig.YOUTUBE_MOBILE_URL
 
     private val remoteKeyMapper = RemoteKeyMapper()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -70,17 +79,22 @@ class LiteMainActivity : AppCompatActivity() {
         binding = ActivityLiteMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        primaryWebView = binding.webView
         setupWebController()
         applyNativeTheme(app.liteConfig.uiTheme)
         configureWindowAndInsets()
         applyOrientationAndSystemBars()
         setupQuickMenu()
         setupErrorAndExitOverlays()
+        setupMiniPlayerControls()
         setupNetworkMonitor()
         setupSystemBackInterceptor()
         observeStates()
 
-        webController.attach(binding.webView)
+        primaryWebView?.let { wv ->
+            webController.attach(wv)
+            attachSwipeToMinimize(wv)
+        }
         if (networkMonitor.isCurrentlyOnline()) {
             webController.loadHomeUrl()
         } else {
@@ -96,14 +110,17 @@ class LiteMainActivity : AppCompatActivity() {
         applyOrientationAndSystemBars()
         networkMonitor.start()
         webController.onResume()
+        miniWebView?.onResume()
+        miniWebView?.resumeTimers()
         if (!hasBlockingOverlay()) {
-            binding.webView.requestFocus()
+            primaryWebView?.requestFocus()
         }
     }
 
     override fun onPause() {
         networkMonitor.stop()
         webController.onPause()
+        miniWebView?.onPause()
         super.onPause()
     }
 
@@ -117,7 +134,9 @@ class LiteMainActivity : AppCompatActivity() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         networkMonitor.stop()
+        closeMiniPlayer()
         webController.destroy()
+        primaryWebView = null
         super.onDestroy()
     }
 
@@ -128,12 +147,13 @@ class LiteMainActivity : AppCompatActivity() {
             isHtml5Fullscreen = webController.isInHtml5Fullscreen(),
             isOnHomeScreen = webController.isOnHomeScreen(),
             isInExternalWebFlow = webController.isInExternalWebFlow(),
-            canNavigateBrowserBack = webController.canGoBack()
+            canNavigateBrowserBack = webController.canGoBack(),
+            isMobileWatchPage = webController.isMobileWatchPage()
         )
 
         return when (action) {
             is RemoteKeyAction.ForwardToWeb -> {
-                binding.webView.dispatchKeyEvent(action.keyEvent)
+                primaryWebView?.dispatchKeyEvent(action.keyEvent)
                 true
             }
             RemoteKeyAction.ForwardEscapeToWeb -> {
@@ -142,6 +162,10 @@ class LiteMainActivity : AppCompatActivity() {
             }
             RemoteKeyAction.ExitHtml5Fullscreen -> {
                 webController.exitHtml5Fullscreen()
+                true
+            }
+            RemoteKeyAction.MinimizeWatchToMiniplayer -> {
+                minimizeWatchToFloatingPlayer()
                 true
             }
             is RemoteKeyAction.ShowExitHint -> {
@@ -193,13 +217,238 @@ class LiteMainActivity : AppCompatActivity() {
                     if (customView != null) {
                         binding.fullscreenContainer.addView(customView)
                         binding.fullscreenContainer.visibility = View.VISIBLE
+                        binding.miniPlayerContainer.visibility = View.GONE
                     } else {
                         binding.fullscreenContainer.visibility = View.GONE
+                        if (miniWebView != null) {
+                            binding.miniPlayerContainer.visibility = View.VISIBLE
+                        }
                     }
                     applyOrientationAndSystemBars()
                 }
+            },
+            onWatchNavigationStarted = {
+                runOnUiThread {
+                    if (miniWebView != null) {
+                        closeMiniPlayer()
+                    }
+                }
+            },
+            onBrowsePageVisited = { url ->
+                if (!LiteConfig.isMobileWatchUrl(url, EffectiveMode.MOBILE)) {
+                    lastMobileBrowseUrl = url
+                }
             }
         )
+    }
+
+    private fun minimizeWatchToFloatingPlayer() {
+        if (webController.effectiveMode.value != EffectiveMode.MOBILE) return
+        if (webController.isInHtml5Fullscreen()) {
+            webController.exitHtml5Fullscreen()
+            return
+        }
+        val activeWatchWv = primaryWebView ?: return
+        if (!webController.isMobileWatchPage()) return
+
+        closeMiniPlayer()
+
+        activeWatchWv.setOnTouchListener(null)
+        (activeWatchWv.parent as? ViewGroup)?.removeView(activeWatchWv)
+        webController.detachClientCallbacks(activeWatchWv)
+        activeWatchWv.evaluateJavascript(
+            "if (window.__wtubeSetMiniMode) { window.__wtubeSetMiniMode(true); }",
+            null
+        )
+
+        miniWebView = activeWatchWv
+        binding.miniWebViewHost.removeAllViews()
+        binding.miniWebViewHost.addView(
+            activeWatchWv,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        binding.miniPlayerContainer.translationX = 0f
+        binding.miniPlayerContainer.translationY = 0f
+        binding.miniPlayerContainer.alpha = 0f
+        binding.miniPlayerContainer.scaleX = 0.92f
+        binding.miniPlayerContainer.scaleY = 0.92f
+        binding.miniPlayerContainer.visibility = View.VISIBLE
+        binding.miniPlayerContainer.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        val browseWv = WebView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        binding.webViewContainer.removeAllViews()
+        binding.webViewContainer.addView(browseWv)
+        primaryWebView = browseWv
+        attachSwipeToMinimize(browseWv)
+
+        val targetBrowse = lastMobileBrowseUrl.ifBlank { LiteConfig.YOUTUBE_MOBILE_URL }
+        webController.swapPrimaryToBrowseWebView(browseWv, targetBrowse)
+        syncWebViewFocusability()
+    }
+
+    private fun maximizeMiniPlayer() {
+        val watchWv = miniWebView ?: return
+        val oldBrowseWv = primaryWebView
+
+        binding.miniPlayerContainer.animate().cancel()
+        binding.miniPlayerContainer.visibility = View.GONE
+        binding.miniWebViewHost.removeAllViews()
+        miniWebView = null
+
+        (watchWv.parent as? ViewGroup)?.removeView(watchWv)
+        binding.webViewContainer.removeAllViews()
+        binding.webViewContainer.addView(
+            watchWv,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        primaryWebView = watchWv
+        webController.attach(watchWv)
+        webController.adoptExistingAsPrimary(watchWv)
+        attachSwipeToMinimize(watchWv)
+
+        if (oldBrowseWv != null && oldBrowseWv !== watchWv) {
+            oldBrowseWv.stopLoading()
+            oldBrowseWv.destroy()
+        }
+        syncWebViewFocusability()
+    }
+
+    private fun closeMiniPlayer() {
+        val wv = miniWebView ?: run {
+            binding.miniPlayerContainer.visibility = View.GONE
+            return
+        }
+        miniWebView = null
+        binding.miniPlayerContainer.animate().cancel()
+        binding.miniPlayerContainer.visibility = View.GONE
+        binding.miniWebViewHost.removeAllViews()
+        wv.removeJavascriptInterface("__wtubeBridge")
+        wv.stopLoading()
+        wv.destroy()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachSwipeToMinimize(wv: WebView) {
+        val density = resources.displayMetrics.density
+        val topHeaderPx = 44f * density
+        val minSwipeDownPx = 44f * density
+        var trackingPlayerSwipe = false
+        var startX = 0f
+        var startY = 0f
+
+        wv.setOnTouchListener { view, event ->
+            if (webController.effectiveMode.value != EffectiveMode.MOBILE ||
+                webController.isInHtml5Fullscreen() ||
+                !webController.isMobileWatchPage()
+            ) {
+                trackingPlayerSwipe = false
+                return@setOnTouchListener false
+            }
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val playerBottomPx = topHeaderPx + view.width * (9f / 16f) + 32f * density
+                    trackingPlayerSwipe = wv.scrollY <= 4 &&
+                        event.y >= topHeaderPx &&
+                        event.y <= playerBottomPx
+                    startX = event.x
+                    startY = event.y
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!trackingPlayerSwipe) return@setOnTouchListener false
+                    val dx = event.x - startX
+                    val dy = event.y - startY
+                    if (dy > minSwipeDownPx && dy > abs(dx) * 1.6f && wv.scrollY <= 4) {
+                        trackingPlayerSwipe = false
+                        minimizeWatchToFloatingPlayer()
+                        return@setOnTouchListener true
+                    }
+                    false
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    trackingPlayerSwipe = false
+                    false
+                }
+                else -> false
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupMiniPlayerControls() {
+        val density = resources.displayMetrics.density
+        val tapSlopPx = 10f * density
+        val dismissThresholdPx = 96f * density
+        var downRawX = 0f
+        var downRawY = 0f
+        var startTransX = 0f
+        var startTransY = 0f
+        var moved = false
+
+        binding.miniPlayerTouchOverlay.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startTransX = binding.miniPlayerContainer.translationX
+                    startTransY = binding.miniPlayerContainer.translationY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (abs(dx) > tapSlopPx || abs(dy) > tapSlopPx) {
+                        moved = true
+                    }
+                    if (moved) {
+                        binding.miniPlayerContainer.translationX = startTransX + dx
+                        binding.miniPlayerContainer.translationY = startTransY + dy
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        maximizeMiniPlayer()
+                    } else if (abs(binding.miniPlayerContainer.translationX - startTransX) > dismissThresholdPx) {
+                        closeMiniPlayer()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+
+        binding.btnMiniClose.setOnClickListener {
+            closeMiniPlayer()
+        }
+
+        binding.btnMiniPlayPause.setOnClickListener {
+            miniWebView?.evaluateJavascript(
+                "if (window.__wtubeTogglePlayPause) { window.__wtubeTogglePlayPause(); }",
+                null
+            )
+        }
     }
 
     private fun applyNativeTheme(theme: UiTheme) {
@@ -269,6 +518,7 @@ class LiteMainActivity : AppCompatActivity() {
             webController = webController,
             isTelevisionDevice = { isTelevisionDevice() },
             onModeChanged = {
+                closeMiniPlayer()
                 applyOrientationAndSystemBars()
                 remoteKeyMapper.resetBackExitTimer()
             },
@@ -278,6 +528,9 @@ class LiteMainActivity : AppCompatActivity() {
             onShowOsdToast = { message ->
                 showOsdToast(message)
             },
+            onSessionCleared = {
+                closeMiniPlayer()
+            },
             onRequestExitApp = { finish() },
             onVisibilityChanged = { visible ->
                 syncWebViewFocusability()
@@ -286,7 +539,7 @@ class LiteMainActivity : AppCompatActivity() {
                         binding.errorOverlay.visibility == View.VISIBLE -> {
                             binding.btnRetry.post { binding.btnRetry.requestFocus() }
                         }
-                        !hasBlockingOverlay() -> binding.webView.requestFocus()
+                        !hasBlockingOverlay() -> primaryWebView?.requestFocus()
                     }
                 }
             }
@@ -350,10 +603,12 @@ class LiteMainActivity : AppCompatActivity() {
                             isHtml5Fullscreen = webController.isInHtml5Fullscreen(),
                             isOnHomeScreen = webController.isOnHomeScreen(),
                             isInExternalWebFlow = webController.isInExternalWebFlow(),
-                            canNavigateBrowserBack = webController.canGoBack()
+                            canNavigateBrowserBack = webController.canGoBack(),
+                            isMobileWatchPage = webController.isMobileWatchPage()
                         )
                     ) {
                         KeyDecision.ExitHtml5Fullscreen -> webController.exitHtml5Fullscreen()
+                        KeyDecision.MinimizeWatchToMiniplayer -> minimizeWatchToFloatingPlayer()
                         KeyDecision.BrowserBack -> webController.goBack()
                         KeyDecision.ForwardEscapeToWeb -> dispatchEscapePairToWeb()
                         is KeyDecision.ShowExitHint -> {
@@ -409,7 +664,7 @@ class LiteMainActivity : AppCompatActivity() {
                         .start()
                 }
                 if (!hasBlockingOverlay()) {
-                    binding.webView.requestFocus()
+                    primaryWebView?.requestFocus()
                 }
             }
             is BrowserUiState.OfflineError -> {
@@ -461,7 +716,7 @@ class LiteMainActivity : AppCompatActivity() {
         binding.exitConfirmOverlay.visibility = View.GONE
         syncWebViewFocusability()
         if (!hasBlockingOverlay()) {
-            binding.webView.requestFocus()
+            primaryWebView?.requestFocus()
         }
     }
 
@@ -473,8 +728,10 @@ class LiteMainActivity : AppCompatActivity() {
 
     private fun syncWebViewFocusability() {
         val allow = !hasBlockingOverlay()
-        binding.webView.isFocusable = allow
-        binding.webView.isFocusableInTouchMode = allow
+        primaryWebView?.let { wv ->
+            wv.isFocusable = allow
+            wv.isFocusableInTouchMode = allow
+        }
     }
 
     private fun isTelevisionDevice(): Boolean {
@@ -486,8 +743,8 @@ class LiteMainActivity : AppCompatActivity() {
 
     private fun dispatchEscapePairToWeb() {
         val now = SystemClock.uptimeMillis()
-        binding.webView.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0))
-        binding.webView.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0))
+        primaryWebView?.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0))
+        primaryWebView?.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0))
     }
 
     companion object {

@@ -6,14 +6,72 @@
     android:background="@color/tv_background"
     android:keepScreenOn="true">
 
-    <!-- Fullscreen Android System WebView backed by adblock-rust -->
-    <android.webkit.WebView
-        android:id="@+id/webView"
+    <!-- Primary WebView host (allows swapping with floating miniplayer seamlessly) -->
+    <FrameLayout
+        android:id="@+id/webViewContainer"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/tv_background"
-        android:focusable="true"
-        android:focusableInTouchMode="true" />
+        android:layout_height="match_parent">
+
+        <android.webkit.WebView
+            android:id="@+id/webView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/tv_background"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+    </FrameLayout>
+
+    <!-- Floating 16:9 mobile miniplayer -->
+    <FrameLayout
+        android:id="@+id/miniPlayerContainer"
+        android:layout_width="184dp"
+        android:layout_height="104dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="66dp"
+        android:background="@drawable/bg_mini_player"
+        android:clipToOutline="true"
+        android:elevation="7dp"
+        android:padding="1dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/miniWebViewHost"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <View
+            android:id="@+id/miniPlayerTouchOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent"
+            android:clickable="true"
+            android:focusable="false" />
+
+        <ImageButton
+            android:id="@+id/btnMiniPlayPause"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_touch_fab"
+            android:contentDescription="@string/action_playback_speed"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_mini_play_pause" />
+
+        <ImageButton
+            android:id="@+id/btnMiniClose"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_touch_fab"
+            android:contentDescription="@string/action_close_menu"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close" />
+    </FrameLayout>
 
     <!-- Container for HTML5 custom fullscreen video views -->
     <FrameLayout

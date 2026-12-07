@@ -94,5 +94,18 @@ class LiteConfigTest {
         assertTrue(script.contains("\"playbackSpeed\":1.5"))
         assertTrue(script.contains("window.__wtubeApplyUiConfig"))
         assertTrue(script.contains("notifyAppPainted"))
+        assertTrue(script.contains("__wtube-tv-watch"))
+        assertTrue(script.contains("window.__wtubeSetMiniMode"))
+        assertTrue(script.contains("patrocinado"))
+        assertTrue(script.contains("abrir app"))
+    }
+
+    @Test
+    fun `identifies mobile watch and shorts pages accurately`() {
+        assertTrue(LiteConfig.isMobileWatchUrl("https://m.youtube.com/watch?v=abc123", EffectiveMode.MOBILE))
+        assertTrue(LiteConfig.isMobileWatchUrl("https://m.youtube.com/shorts/xyz", EffectiveMode.MOBILE))
+        assertFalse(LiteConfig.isMobileWatchUrl("https://m.youtube.com/", EffectiveMode.MOBILE))
+        assertFalse(LiteConfig.isMobileWatchUrl("https://m.youtube.com/results?search_query=test", EffectiveMode.MOBILE))
+        assertFalse(LiteConfig.isMobileWatchUrl("https://m.youtube.com/watch?v=abc123", EffectiveMode.TV))
     }
 }

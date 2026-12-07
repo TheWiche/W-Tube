@@ -305,5 +305,15 @@ class LiteConfig(context: Context) {
                 (path == "/tv" || path.startsWith("/tv/"))
             return !isYoutubeTv
         }
+
+        fun isMobileWatchUrl(rawUrl: String?, mode: EffectiveMode): Boolean {
+            if (mode != EffectiveMode.MOBILE || rawUrl.isNullOrBlank()) return false
+            val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase().orEmpty()
+            val path = uri.path.orEmpty()
+            val isYoutubeHost = host == "m.youtube.com" || host == "www.youtube.com" || host == "youtube.com"
+            if (!isYoutubeHost) return false
+            return path == "/watch" || path.startsWith("/watch/") || path.startsWith("/shorts/")
+        }
     }
 }

@@ -7,6 +7,7 @@ sealed class RemoteKeyAction {
     data class ForwardToWeb(val keyEvent: KeyEvent) : RemoteKeyAction()
     data object ForwardEscapeToWeb : RemoteKeyAction()
     data object ExitHtml5Fullscreen : RemoteKeyAction()
+    data object MinimizeWatchToMiniplayer : RemoteKeyAction()
     data object ToggleQuickMenu : RemoteKeyAction()
     data object BrowserBack : RemoteKeyAction()
     data class ShowExitHint(val sendEscapeToWeb: Boolean) : RemoteKeyAction()
@@ -28,6 +29,7 @@ sealed class KeyDecision {
     data class ForwardRemapped(val targetKeyCode: Int) : KeyDecision()
     data object ForwardEscapeToWeb : KeyDecision()
     data object ExitHtml5Fullscreen : KeyDecision()
+    data object MinimizeWatchToMiniplayer : KeyDecision()
     data object ToggleQuickMenu : KeyDecision()
     data object BrowserBack : KeyDecision()
     data class ShowExitHint(val sendEscapeToWeb: Boolean) : KeyDecision()
@@ -56,11 +58,17 @@ class RemoteKeyMapper(
         isHtml5Fullscreen: Boolean,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
-        canNavigateBrowserBack: Boolean
+        canNavigateBrowserBack: Boolean,
+        isMobileWatchPage: Boolean = false
     ): KeyDecision {
         if (isHtml5Fullscreen) {
             lastHomeBackTimestampMs = 0L
             return KeyDecision.ExitHtml5Fullscreen
+        }
+
+        if (isMobileWatchPage) {
+            lastHomeBackTimestampMs = 0L
+            return KeyDecision.MinimizeWatchToMiniplayer
         }
 
         if (isInExternalWebFlow && canNavigateBrowserBack) {
@@ -91,7 +99,8 @@ class RemoteKeyMapper(
         isHtml5Fullscreen: Boolean,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
-        canNavigateBrowserBack: Boolean
+        canNavigateBrowserBack: Boolean,
+        isMobileWatchPage: Boolean = false
     ): RemoteKeyAction {
         val input = KeyInput(
             keyCode = event.keyCode,
@@ -106,7 +115,8 @@ class RemoteKeyMapper(
                 isHtml5Fullscreen = isHtml5Fullscreen,
                 isOnHomeScreen = isOnHomeScreen,
                 isInExternalWebFlow = isInExternalWebFlow,
-                canNavigateBrowserBack = canNavigateBrowserBack
+                canNavigateBrowserBack = canNavigateBrowserBack,
+                isMobileWatchPage = isMobileWatchPage
             )
         ) {
             KeyDecision.ForwardOriginal -> RemoteKeyAction.ForwardToWeb(event)
@@ -115,6 +125,7 @@ class RemoteKeyMapper(
             }
             KeyDecision.ForwardEscapeToWeb -> RemoteKeyAction.ForwardEscapeToWeb
             KeyDecision.ExitHtml5Fullscreen -> RemoteKeyAction.ExitHtml5Fullscreen
+            KeyDecision.MinimizeWatchToMiniplayer -> RemoteKeyAction.MinimizeWatchToMiniplayer
             KeyDecision.ToggleQuickMenu -> RemoteKeyAction.ToggleQuickMenu
             KeyDecision.BrowserBack -> RemoteKeyAction.BrowserBack
             is KeyDecision.ShowExitHint -> RemoteKeyAction.ShowExitHint(decision.sendEscapeToWeb)
@@ -131,7 +142,8 @@ class RemoteKeyMapper(
         isHtml5Fullscreen: Boolean = false,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
-        canNavigateBrowserBack: Boolean
+        canNavigateBrowserBack: Boolean,
+        isMobileWatchPage: Boolean = false
     ): KeyDecision {
         val keyCode = input.keyCode
 
@@ -170,7 +182,8 @@ class RemoteKeyMapper(
                 isHtml5Fullscreen = isHtml5Fullscreen,
                 isOnHomeScreen = isOnHomeScreen,
                 isInExternalWebFlow = isInExternalWebFlow,
-                canNavigateBrowserBack = canNavigateBrowserBack
+                canNavigateBrowserBack = canNavigateBrowserBack,
+                isMobileWatchPage = isMobileWatchPage
             )
 
             KeyEvent.KEYCODE_DPAD_CENTER,
@@ -218,7 +231,8 @@ class RemoteKeyMapper(
         isHtml5Fullscreen: Boolean,
         isOnHomeScreen: Boolean,
         isInExternalWebFlow: Boolean,
-        canNavigateBrowserBack: Boolean
+        canNavigateBrowserBack: Boolean,
+        isMobileWatchPage: Boolean
     ): KeyDecision {
         when (input.action) {
             KeyEvent.ACTION_DOWN -> {
@@ -244,7 +258,8 @@ class RemoteKeyMapper(
                     isHtml5Fullscreen = isHtml5Fullscreen,
                     isOnHomeScreen = isOnHomeScreen,
                     isInExternalWebFlow = isInExternalWebFlow,
-                    canNavigateBrowserBack = canNavigateBrowserBack
+                    canNavigateBrowserBack = canNavigateBrowserBack,
+                    isMobileWatchPage = isMobileWatchPage
                 )
             }
 

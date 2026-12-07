@@ -24,6 +24,7 @@ class LiteQuickMenuController(
     private val onModeChanged: (EffectiveMode) -> Unit,
     private val onThemeChanged: (UiTheme) -> Unit,
     private val onShowOsdToast: (String) -> Unit,
+    private val onSessionCleared: () -> Unit = {},
     private val onRequestExitApp: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit
 ) {
@@ -234,6 +235,7 @@ class LiteQuickMenuController(
         }
 
         binding.btnQuickSignOut.setOnClickListener {
+            onSessionCleared()
             webController.clearSessionAndSignOut()
             showFeedback(context.getString(R.string.feedback_signed_out))
             hide()

@@ -209,4 +209,29 @@ class RemoteKeyMapperTest {
             )
         )
     }
+
+    @Test
+    fun `back on mobile watch page minimizes to miniplayer unless in HTML5 fullscreen`() {
+        val mapper = RemoteKeyMapper()
+        assertEquals(
+            KeyDecision.MinimizeWatchToMiniplayer,
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = false,
+                isOnHomeScreen = false,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = true,
+                isMobileWatchPage = true
+            )
+        )
+        assertEquals(
+            KeyDecision.ExitHtml5Fullscreen,
+            mapper.resolveSystemBack(
+                isHtml5Fullscreen = true,
+                isOnHomeScreen = false,
+                isInExternalWebFlow = true,
+                canNavigateBrowserBack = true,
+                isMobileWatchPage = true
+            )
+        )
+    }
 }

@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -45,7 +46,9 @@ class LiteWebViewController(
     private val liteConfig: LiteConfig,
     private val filterRepository: FilterListRepository,
     initialMode: EffectiveMode,
-    private val onCustomFullscreenChanged: (View?, WebChromeClient.CustomViewCallback?) -> Unit
+    private val onCustomFullscreenChanged: (View?, WebChromeClient.CustomViewCallback?) -> Unit,
+    private val onWatchNavigationStarted: (String) -> Unit = {},
+    private val onBrowsePageVisited: (String) -> Unit = {}
 ) {
     private val _uiState = MutableStateFlow<BrowserUiState>(BrowserUiState.Loading)
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -68,6 +71,7 @@ class LiteWebViewController(
     private var documentStartHandler: ScriptHandler? = null
     private var hasPendingError = false
     private var firstLoadCompleted = false
+    private var serviceWorkerInstalled = false
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     private inner class WTubeJsBridge {
@@ -86,6 +90,15 @@ class LiteWebViewController(
         webView = targetWebView
         adblockEngine = filterRepository.ensureInitialized()
 
+        configureWebViewInstance(targetWebView)
+        if (!serviceWorkerInstalled) {
+            installServiceWorkerFilter()
+            serviceWorkerInstalled = true
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    private fun configureWebViewInstance(targetWebView: WebView) {
         val bgColor = Color.parseColor(liteConfig.uiTheme.bgHex)
         targetWebView.setBackgroundColor(bgColor)
         targetWebView.isFocusable = true
@@ -95,13 +108,53 @@ class LiteWebViewController(
         CookieManager.getInstance().setAcceptThirdPartyCookies(targetWebView, true)
 
         applyWebSettings(targetWebView, _effectiveMode.value)
+        targetWebView.removeJavascriptInterface("__wtubeBridge")
         targetWebView.addJavascriptInterface(WTubeJsBridge(), "__wtubeBridge")
         installDocumentStartGuard(targetWebView)
-        installServiceWorkerFilter()
 
         targetWebView.webViewClient = createWebViewClient()
         targetWebView.webChromeClient = createWebChromeClient()
     }
+
+    fun swapPrimaryToBrowseWebView(newBrowseWebView: WebView, browseUrl: String) {
+        mainHandler.removeCallbacks(readyFallbackRunnable)
+        documentStartHandler = null
+        webView = newBrowseWebView
+        hasPendingError = false
+        firstLoadCompleted = true
+        _uiState.value = BrowserUiState.Ready
+        _currentUrl.value = browseUrl
+        configureWebViewInstance(newBrowseWebView)
+        newBrowseWebView.loadUrl(browseUrl)
+    }
+
+    fun adoptExistingAsPrimary(existingWebView: WebView) {
+        mainHandler.removeCallbacks(readyFallbackRunnable)
+        webView = existingWebView
+        hasPendingError = false
+        firstLoadCompleted = true
+        _uiState.value = BrowserUiState.Ready
+        _currentUrl.value = existingWebView.url ?: _currentUrl.value
+        existingWebView.evaluateJavascript(
+            "if (window.__wtubeSetMiniMode) { window.__wtubeSetMiniMode(false); }",
+            null
+        )
+        applyUiAppearanceLive()
+    }
+
+    fun detachClientCallbacks(target: WebView) {
+        target.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? = interceptWithAdblock(request)
+        }
+        target.webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+        }
+    }
+
+    fun currentWebView(): WebView? = webView
 
     private fun installServiceWorkerFilter() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) return
@@ -234,6 +287,9 @@ class LiteWebViewController(
     fun isInExternalWebFlow(): Boolean =
         LiteConfig.isExternalWebFlowUrl(webView?.url ?: _currentUrl.value, _effectiveMode.value)
 
+    fun isMobileWatchPage(): Boolean =
+        LiteConfig.isMobileWatchUrl(webView?.url ?: _currentUrl.value, _effectiveMode.value)
+
     fun showOfflineError(reason: String, failingUrl: String? = _currentUrl.value) {
         mainHandler.removeCallbacks(readyFallbackRunnable)
         hasPendingError = true
@@ -296,6 +352,20 @@ class LiteWebViewController(
         }
     }
 
+    private fun handleUrlVisit(url: String) {
+        if (url == "about:blank") return
+        _currentUrl.value = url
+        if (_effectiveMode.value == EffectiveMode.MOBILE) {
+            if (LiteConfig.isMobileWatchUrl(url, EffectiveMode.MOBILE)) {
+                onWatchNavigationStarted(url)
+            } else if (LiteConfig.isAllowedNavigationUrl(url) &&
+                !url.contains("accounts.google.com")
+            ) {
+                onBrowsePageVisited(url)
+            }
+        }
+    }
+
     private fun createWebViewClient() = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
@@ -309,9 +379,14 @@ class LiteWebViewController(
             return false
         }
 
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            super.doUpdateVisitedHistory(view, url, isReload)
+            handleUrlVisit(url)
+        }
+
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (url == "about:blank") return
-            _currentUrl.value = url
+            handleUrlVisit(url)
             hasPendingError = false
             if (!firstLoadCompleted) {
                 _uiState.value = BrowserUiState.Loading
@@ -337,7 +412,7 @@ class LiteWebViewController(
 
         override fun onPageFinished(view: WebView, url: String) {
             if (url == "about:blank") return
-            _currentUrl.value = url
+            handleUrlVisit(url)
             if (!hasPendingError) {
                 if (LiteConfig.isExternalWebFlowUrl(url, _effectiveMode.value) &&
                     _effectiveMode.value == EffectiveMode.TV
@@ -375,10 +450,34 @@ class LiteWebViewController(
         ): WebResourceResponse? = interceptWithAdblock(request)
     }
 
+    private fun isProtectedPlaybackRequest(url: String): Boolean {
+        val lower = url.lowercase()
+        if (lower.contains("jnn-pa.googleapis.com")) return true
+        if (lower.contains("/youtubei/v1/player") && !lower.contains("/ad_break")) return true
+        if (lower.contains("/youtubei/v1/get_watch") ||
+            lower.contains("/youtubei/v1/next") ||
+            lower.contains("/youtubei/v1/browse") ||
+            lower.contains("/youtubei/v1/search") ||
+            lower.contains("/youtubei/v1/guide")
+        ) {
+            return true
+        }
+        if (lower.contains(".googlevideo.com/") &&
+            (lower.contains("/videoplayback") || lower.contains("/initplayback"))
+        ) {
+            val isExplicitAdStream = lower.contains("&oad=") ||
+                lower.contains("&ctier=l") ||
+                lower.contains("dclk_video_ads")
+            return !isExplicitAdStream
+        }
+        return false
+    }
+
     private fun interceptWithAdblock(request: WebResourceRequest): WebResourceResponse? {
         val engine = adblockEngine ?: return null
         val url = request.url.toString()
         if (url.startsWith("data:") || url.startsWith("blob:")) return null
+        if (isProtectedPlaybackRequest(url)) return null
 
         val sourceUrl = request.requestHeaders["Referer"] ?: _currentUrl.value
         val reqType = inferRequestType(url, request)
@@ -463,6 +562,19 @@ class LiteWebViewController(
 
     private fun createWebChromeClient() = object : WebChromeClient() {
         override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+
+        override fun onPermissionRequest(request: PermissionRequest?) {
+            if (request == null) return
+            val originHost = request.origin?.host?.lowercase().orEmpty()
+            val trusted = originHost == "youtube.com" ||
+                originHost.endsWith(".youtube.com") ||
+                originHost.endsWith(".youtube-nocookie.com")
+            if (trusted && request.resources.contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+            } else {
+                request.deny()
+            }
+        }
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
             if (customViewCallback != null) {
