@@ -504,6 +504,11 @@ class LiteWebViewController(
     private fun isProtectedPlaybackRequest(url: String): Boolean {
         val lower = url.lowercase()
         if (lower.contains("jnn-pa.googleapis.com")) return true
+        if ((lower.contains("youtube.com/s/_/") || lower.contains("youtube.com/static/")) &&
+            !lower.contains("ad")
+        ) {
+            return true
+        }
         if (lower.contains("/youtubei/v1/player") && !lower.contains("/ad_break")) return true
         if (lower.contains("/youtubei/v1/get_watch") ||
             lower.contains("/youtubei/v1/next") ||
@@ -658,6 +663,6 @@ class LiteWebViewController(
     }
 
     companion object {
-        private const val READY_FALLBACK_DELAY_MS = 1000L
+        private const val READY_FALLBACK_DELAY_MS = 1800L
     }
 }

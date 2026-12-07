@@ -71,26 +71,6 @@ object YouTubeAdGuardScript {
                     return origVisDesc && origVisDesc.get ? origVisDesc.get.call(this) : "visible";
                   }
                 });
-                Object.defineProperty(Document.prototype, "webkitHidden", {
-                  configurable: true,
-                  get: function() { return currentUiConfig.backgroundPlayback ? false : document.hidden; }
-                });
-                Object.defineProperty(Document.prototype, "webkitVisibilityState", {
-                  configurable: true,
-                  get: function() { return currentUiConfig.backgroundPlayback ? "visible" : document.visibilityState; }
-                });
-                try {
-                  Object.defineProperty(Document.prototype, "onvisibilitychange", {
-                    configurable: true,
-                    get: function() { return null; },
-                    set: function() {}
-                  });
-                } catch (_) {}
-                const origHasFocus = Document.prototype.hasFocus;
-                Document.prototype.hasFocus = function() {
-                  if (currentUiConfig.backgroundPlayback && appInBackground) return true;
-                  return origHasFocus ? origHasFocus.call(this) : true;
-                };
                 Document.prototype.addEventListener = function(type, listener, options) {
                   if (currentUiConfig.backgroundPlayback &&
                       (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "freeze")) {
@@ -100,7 +80,7 @@ object YouTubeAdGuardScript {
                 };
                 window.addEventListener = function(type, listener, options) {
                   if (currentUiConfig.backgroundPlayback &&
-                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "pagehide" || type === "freeze" || type === "blur")) {
+                      (type === "visibilitychange" || type === "webkitvisibilitychange" || type === "pagehide" || type === "freeze")) {
                     return;
                   }
                   return origWinAddListener.call(this, type, listener, options);
@@ -172,9 +152,7 @@ object YouTubeAdGuardScript {
                 return !!url && (
                   url.indexOf("/youtubei/v1/player") !== -1 ||
                   url.indexOf("/youtubei/v1/get_watch") !== -1 ||
-                  url.indexOf("/youtubei/v1/next") !== -1 ||
-                  url.indexOf("/youtubei/v1/browse") !== -1 ||
-                  url.indexOf("/youtubei/v1/search") !== -1
+                  url.indexOf("/youtubei/v1/next") !== -1
                 );
               }
 
@@ -400,7 +378,7 @@ object YouTubeAdGuardScript {
                 return origXhrSend.apply(this, arguments);
               };
 
-              // 5. Intercept initial window.ytInitialPlayerResponse & window.ytInitialData assignment
+              // 5. Intercept initial window.ytInitialPlayerResponse assignment
               try {
                 let _ytInitResp = window.ytInitialPlayerResponse;
                 if (_ytInitResp && typeof _ytInitResp === "object") {
@@ -414,19 +392,6 @@ object YouTubeAdGuardScript {
                   }
                 });
               } catch (_) {}
-              try {
-                let _ytInitData = window.ytInitialData;
-                if (_ytInitData && typeof _ytInitData === "object") {
-                  stripAdsDeep(_ytInitData, 0);
-                }
-                Object.defineProperty(window, "ytInitialData", {
-                  configurable: true,
-                  get: function() { return _ytInitData; },
-                  set: function(val) {
-                    try { _ytInitData = stripAdsDeep(val, 0); } catch (_) { _ytInitData = val; }
-                  }
-                });
-              } catch (_) {}
 
               // 6. Inject adblock-rust cosmetic CSS + base YouTube ad selectors + W-Tube UI styling
               const BASE_CSS = "#player-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-slot-renderer,ytm-ad-slot-renderer,ytm-promoted-video-renderer,ytm-mealbar-promo-renderer,ytlr-ad-overlay,ad-badge-view-model,[data-ad-slot-id],[data-wtube-ad-card='1']{display:none!important;visibility:hidden!important;height:0!important;margin:0!important;padding:0!important;}";
@@ -437,7 +402,7 @@ object YouTubeAdGuardScript {
                 const isOledOrMidnight = cfg.themeId === "oled" || cfg.themeId === "midnight";
                 let css = ":root{--wt-bg:" + cfg.bgHex + ";--wt-surface:" + cfg.surfaceHex + ";--wt-accent:" + cfg.accentHex + ";--wt-accent-glow:" + cfg.accentGlowCss + ";}";
                 // CRITICAL for YouTube TV: never paint opaque backgrounds over ytlr-app/ytlr-watch-page/video punch-through!
-                css += "ytlr-browse-page,ytlr-search-page,ytlr-surface-background,ytm-app,#app,#page-manager{background-color:var(--wt-bg)!important;}";
+                css += "ytlr-browse-page,ytlr-search-page,ytlr-surface-background,ytm-app,#app,#page-manager,header.ghost-header{background-color:var(--wt-bg)!important;box-shadow:none!important;}";
                 css += "ytlr-watch-page,#ytlr-player__player-container-player,.html5-video-player,.html5-video-container,video{background-color:transparent!important;}";
                 css += "html.__wtube-tv-watch,html.__wtube-tv-watch body,html.__wtube-tv-watch ytlr-app{background-color:transparent!important;}";
                 if (isOledOrMidnight) {
@@ -510,9 +475,9 @@ object YouTubeAdGuardScript {
                   }
                 }
 
-                // 2. Always hide Sponsored / Patrocinado ad cards in Home & Search feeds
+                // 2. Always hide Sponsored / Patrocinado ad cards in Home & Search feeds (leaf cards only!)
                 const feedCards = document.querySelectorAll(
-                  "ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-item-section-renderer,ytlr-tile-renderer"
+                  "ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytlr-tile-renderer"
                 );
                 for (let i = 0; i < feedCards.length; i++) {
                   const card = feedCards[i];
@@ -521,7 +486,7 @@ object YouTubeAdGuardScript {
                     card.setAttribute("data-wtube-ad-card", "1");
                     continue;
                   }
-                  const badges = card.querySelectorAll("span,yt-badge-view-model,.yt-badge-shape__text,.badge-style-type-ad");
+                  const badges = card.querySelectorAll("yt-badge-view-model,.yt-badge-shape__text,.badge-style-type-ad,ytm-badge-and-byline-renderer span");
                   for (let j = 0; j < badges.length; j++) {
                     const bTxt = (badges[j].textContent || "").trim().toLowerCase();
                     if (bTxt === "patrocinado" || bTxt === "sponsored" || bTxt === "anuncio" || bTxt === "patrocinada") {

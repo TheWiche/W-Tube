@@ -24,10 +24,8 @@ class WTubeWebView @JvmOverloads constructor(
         if (allowBackgroundPlayback == enabled) return
         allowBackgroundPlayback = enabled
         if (!enabled && lastRealWindowVisibility != View.VISIBLE) {
-            super.dispatchWindowVisibilityChanged(lastRealWindowVisibility)
             super.onWindowVisibilityChanged(lastRealWindowVisibility)
         } else if (enabled && lastRealWindowVisibility != View.VISIBLE) {
-            super.dispatchWindowVisibilityChanged(View.VISIBLE)
             super.onWindowVisibilityChanged(View.VISIBLE)
         }
     }

@@ -107,7 +107,6 @@ class LiteMainActivity : AppCompatActivity() {
         setupSystemBackInterceptor()
         setupMediaPlaybackBus()
         observeStates()
-        maybeRequestNotificationPermission(initialPrompt = true)
 
         primaryWebView?.let { wv ->
             webController.attach(wv)
@@ -325,6 +324,9 @@ class LiteMainActivity : AppCompatActivity() {
             return
         }
         if (snapshot.isPlaying || backgroundServiceStarted) {
+            if (snapshot.isPlaying) {
+                maybeRequestNotificationPermission(initialPrompt = true)
+            }
             backgroundServiceStarted = true
             primaryWebView?.setBackgroundPlaybackGuard(activeMediaWv === primaryWebView)
             miniWebView?.setBackgroundPlaybackGuard(activeMediaWv === miniWebView)
