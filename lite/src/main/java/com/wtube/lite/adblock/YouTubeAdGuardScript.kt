@@ -276,7 +276,6 @@ object YouTubeAdGuardScript {
               // 2. Intercept Response.prototype.json and Response.prototype.text
               const origRespJson = Response.prototype.json;
               Response.prototype.json = function() {
-                if (this.__wtubeCleaned) return origRespJson.call(this);
                 const url = this.url || "";
                 const promise = origRespJson.call(this);
                 if (isWatchPayloadUrl(url)) {
@@ -289,7 +288,6 @@ object YouTubeAdGuardScript {
 
               const origRespText = Response.prototype.text;
               Response.prototype.text = function() {
-                if (this.__wtubeCleaned) return origRespText.call(this);
                 const url = this.url || "";
                 const promise = origRespText.call(this);
                 if (isWatchPayloadUrl(url)) {
@@ -300,7 +298,48 @@ object YouTubeAdGuardScript {
                 return promise;
               };
 
-              // 3. Intercept fetch() for ad endpoints (instant valid 200 {}) & player/feed payloads
+              // 3. Intercept fetch() for ad endpoints (instant valid 200 {}) & player/feed payloads.
+              //    The body is handed over as it downloads: waiting for all of it delayed video start.
+              //    Only player ad keys are renamed in flight; feed ad cards are removed by the
+              //    JSON.parse / Response hooks above, which see complete objects.
+              const PLAYER_AD_KEYS = [
+                "adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams",
+                "adBreakServiceRenderer", "instreamAdBreakRenderer"
+              ];
+              const PLAYER_AD_KEY_RE = new RegExp('"(' + PLAYER_AD_KEYS.join("|") + ')"\\s*:', "g");
+
+              // Index from which the tail of a chunk could be an ad key cut in half.
+              function partialKeyStart(text) {
+                for (let i = Math.max(0, text.length - 40); i < text.length; i++) {
+                  if (text[i] !== '"') continue;
+                  const rest = text.slice(i + 1);
+                  const mayBeKey = PLAYER_AD_KEYS.some(function(key) {
+                    if (rest.length <= key.length) return key.startsWith(rest);
+                    return rest.startsWith(key + '"') && rest.slice(key.length + 1).trim() === "";
+                  });
+                  if (mayBeKey) return i;
+                }
+                return text.length;
+              }
+
+              function streamWithoutPlayerAds(body) {
+                const decoder = new TextDecoder();
+                const encoder = new TextEncoder();
+                let pending = "";
+                function emit(controller, text, isLast) {
+                  pending = (pending + text).replace(PLAYER_AD_KEY_RE, '"__wt_no_ad_$1":');
+                  const cut = isLast ? pending.length : partialKeyStart(pending);
+                  if (cut > 0) controller.enqueue(encoder.encode(pending.slice(0, cut)));
+                  pending = pending.slice(cut);
+                }
+                return body.pipeThrough(new TransformStream({
+                  transform: function(chunk, controller) {
+                    emit(controller, decoder.decode(chunk, { stream: true }), false);
+                  },
+                  flush: function(controller) { emit(controller, decoder.decode(), true); }
+                }));
+              }
+
               const origFetch = window.fetch;
               if (typeof origFetch === "function") {
                 window.fetch = function(input, init) {
@@ -312,34 +351,26 @@ object YouTubeAdGuardScript {
                     }));
                   }
                   return origFetch.apply(this, arguments).then(function(resp) {
-                    if (isWatchPayloadUrl(reqUrl) && resp && resp.ok) {
-                      try {
-                        const clone = resp.clone();
-                        return clone.text().then(function(raw) {
-                          try {
-                            const cleanedText = cleanRawResponseText(raw);
-                            const headers = new Headers(resp.headers);
-                            headers.delete("content-length");
-                            headers.delete("content-encoding");
-                            const rebuilt = new Response(cleanedText, {
-                              status: resp.status,
-                              statusText: resp.statusText,
-                              headers: headers
-                            });
-                            try {
-                              Object.defineProperty(rebuilt, "url", { value: resp.url || reqUrl });
-                              Object.defineProperty(rebuilt, "__wtubeCleaned", { value: true });
-                            } catch (_) {}
-                            return rebuilt;
-                          } catch (_) {
-                            return resp;
-                          }
-                        }).catch(function() { return resp; });
-                      } catch (_) {
-                        return resp;
-                      }
+                    if (!isWatchPayloadUrl(reqUrl) || !resp || !resp.ok || !resp.body ||
+                        typeof TransformStream !== "function") {
+                      return resp;
                     }
-                    return resp;
+                    try {
+                      const headers = new Headers(resp.headers);
+                      headers.delete("content-length");
+                      headers.delete("content-encoding");
+                      const rebuilt = new Response(streamWithoutPlayerAds(resp.body), {
+                        status: resp.status,
+                        statusText: resp.statusText,
+                        headers: headers
+                      });
+                      try {
+                        Object.defineProperty(rebuilt, "url", { value: resp.url || reqUrl });
+                      } catch (_) {}
+                      return rebuilt;
+                    } catch (_) {
+                      return resp;
+                    }
                   });
                 };
               }
@@ -434,6 +465,8 @@ object YouTubeAdGuardScript {
                 return css;
               }
 
+              let uiCss = "";
+              let uiCssConfig = null;
               function ensureStyles() {
                 const parent = document.head || document.documentElement;
                 if (!parent) return;
@@ -453,9 +486,12 @@ object YouTubeAdGuardScript {
                   uiStyle.id = "__wtube_custom_ui_css";
                   parent.appendChild(uiStyle);
                 }
-                const desiredCss = buildCustomUiCss(currentUiConfig);
-                if (uiStyle.textContent !== desiredCss) {
-                  uiStyle.textContent = desiredCss;
+                if (uiCssConfig !== currentUiConfig) {
+                  uiCssConfig = currentUiConfig;
+                  uiCss = buildCustomUiCss(currentUiConfig);
+                }
+                if (uiStyle.textContent !== uiCss) {
+                  uiStyle.textContent = uiCss;
                 }
               }
 
@@ -537,6 +573,26 @@ object YouTubeAdGuardScript {
                       host.setAttribute("data-wtube-clutter", "1");
                     }
                   }
+                }
+              }
+
+              // The DOM filters scan the whole page, so they run at most once per interval.
+              // Ad skipping and media controls stay on every frame.
+              const DOM_FILTER_INTERVAL_MS = 250;
+              let lastDomFilterMs = 0;
+              let domFilterTimer = null;
+              function runDomFilters() {
+                domFilterTimer = null;
+                lastDomFilterMs = Date.now();
+                syncDynamicDomFilters();
+              }
+              function scheduleDomFilters() {
+                if (domFilterTimer !== null) return;
+                const wait = lastDomFilterMs + DOM_FILTER_INTERVAL_MS - Date.now();
+                if (wait <= 0) {
+                  runDomFilters();
+                } else {
+                  domFilterTimer = setTimeout(runDomFilters, Math.min(wait, DOM_FILTER_INTERVAL_MS));
                 }
               }
 
@@ -757,7 +813,7 @@ object YouTubeAdGuardScript {
               ];
               function checkPlayer() {
                 ensureStyles();
-                syncDynamicDomFilters();
+                scheduleDomFilters();
                 checkAppPainted();
                 const player = document.querySelector("#movie_player, #ytlr-player__player-container-player, .html5-video-player");
                 const isAd = player && (player.classList.contains("ad-showing") || player.classList.contains("ad-interrupting"));
