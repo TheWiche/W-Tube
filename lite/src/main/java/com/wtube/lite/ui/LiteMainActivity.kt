@@ -56,6 +56,7 @@ class LiteMainActivity : AppCompatActivity() {
     private lateinit var webController: LiteWebViewController
     private lateinit var quickMenuController: LiteQuickMenuController
     private lateinit var networkMonitor: NetworkMonitor
+    private lateinit var updateController: UpdateController
 
     private var primaryWebView: WTubeWebView? = null
     private var miniWebView: WTubeWebView? = null
@@ -100,6 +101,7 @@ class LiteMainActivity : AppCompatActivity() {
         applyNativeTheme(app.liteConfig.uiTheme)
         configureWindowAndInsets()
         applyOrientationAndSystemBars()
+        updateController = UpdateController(this)
         setupQuickMenu()
         setupErrorAndExitOverlays()
         setupMiniPlayerControls()
@@ -120,12 +122,14 @@ class LiteMainActivity : AppCompatActivity() {
                 failingUrl = LiteConfig.targetUrlFor(webController.effectiveMode.value)
             )
         }
+        updateController.checkOnLaunch()
     }
 
     override fun onResume() {
         super.onResume()
         isActivityForeground = true
         applyOrientationAndSystemBars()
+        updateController.onResume()
         networkMonitor.start()
         webController.onResume()
         miniWebView?.onResume()
@@ -175,6 +179,7 @@ class LiteMainActivity : AppCompatActivity() {
             BackgroundPlaybackService.stop(this)
         }
         closeMiniPlayer()
+        updateController.destroy()
         webController.destroy()
         primaryWebView = null
         super.onDestroy()
@@ -666,6 +671,8 @@ class LiteMainActivity : AppCompatActivity() {
                 BackgroundPlaybackService.stop(this)
                 closeMiniPlayer()
             },
+            installedVersion = updateController.installedVersion,
+            onCheckUpdate = { updateController.checkNow() },
             onRequestExitApp = { finish() },
             onVisibilityChanged = { visible ->
                 syncWebViewFocusability()

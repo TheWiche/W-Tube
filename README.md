@@ -23,6 +23,10 @@
   - **Velocidad de reproducción:** selector rápido (`0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`) aplicado directamente al reproductor.
   - **Minirreproductor flotante (Móvil):** desliza hacia abajo sobre el vídeo o pulsa Atrás para encogerlo en una ventana `16:9` arrastrable mientras navegas por el inicio.
   - **Reproducción en segundo plano y notificaciones:** sigue escuchando con la pantalla apagada o al cambiar de app, con reproductor multimedia (`MediaSession`), carátula y controles en notificaciones y pantalla de bloqueo (activado por defecto en móvil y configurable desde el Panel W-Tube).
+- **Actualizaciones integradas:**
+  - Una vez al día consulta la última versión en GitHub Releases y la ofrece con sus novedades; también hay un botón en el **Panel W-Tube**.
+  - Descarga el APK de tu arquitectura y solo abre el instalador si coinciden el **SHA-256**, el paquete y la **firma** de la app instalada.
+  - La primera vez Android pide permitir «instalar apps desconocidas» a W-Tube.
 - **Ligero en tamaño y memoria:**
   - **APK:** ~3–8 MB según ABI.
   - **Consumo de RAM típico:** ~75–80 MB PSS (ideal para TV Boxes antiguos o de 1–2 GB RAM).
@@ -42,16 +46,16 @@
 
 Elige la compilación adecuada para tu dispositivo en la sección [Releases](../../releases):
 
-| Archivo (`v2.0.0`) | Arquitectura | Tamaño | Dispositivos recomendados |
+| Archivo (`vX.Y.Z`) | Arquitectura | Tamaño | Dispositivos recomendados |
 | :--- | :--- | :---: | :--- |
-| `wtube-v2.0.0-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **3,13 MB** | **Ideal para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
-| `wtube-v2.0.0-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **3,67 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits y teléfonos/tablets Android modernos. |
-| `wtube-v2.0.0-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **3,99 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
-| `wtube-v2.0.0-universal-release.apk` | **Todas las ABIs** | **7,79 MB** | Úsalo si no conoces la arquitectura de tu dispositivo. |
+| `wtube-vX.Y.Z-armeabi-v7a-release.apk` | **32-bit ARM** (`armeabi-v7a`) | **3,13 MB** | **Ideal para TV Boxes antiguos / 32-bit** (Chromecast con Google TV HD/4K en sistema 32-bit, Mi Box S 1ª gen, TV Boxes económicos). |
+| `wtube-vX.Y.Z-arm64-v8a-release.apk` | **64-bit ARM** (`arm64-v8a`) | **3,67 MB** | **Recomendado.** Android TV / Google TV modernos de 64 bits y teléfonos/tablets Android modernos. |
+| `wtube-vX.Y.Z-x86_64-release.apk` | **64-bit x86** (`x86_64`) | **3,99 MB** | Emuladores Android, Android-x86 y mini-PCs `x86_64`. |
+| `wtube-vX.Y.Z-universal-release.apk` | **Todas las ABIs** | **7,79 MB** | Úsalo si no conoces la arquitectura de tu dispositivo. |
 
 > **Instalación rápida por ADB:**
 > ```bash
-> adb install -r wtube-v2.0.0-arm64-v8a-release.apk
+> adb install -r wtube-vX.Y.Z-arm64-v8a-release.apk
 > ```
 
 ---
@@ -120,8 +124,9 @@ cd native/wtube_adblock_rs
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 26 -o ../../lite/src/main/jniLibs build --release
 cd ../..
 
-# Ejecutar pruebas unitarias
+# Ejecutar pruebas unitarias y del script de filtrado (Node 22+)
 ./gradlew testDebugUnitTest
+node --test lite/src/test/js/adguard.test.mjs
 
 # Generar APKs release (~3 - 8 MB)
 ./gradlew :lite:assembleRelease
@@ -134,3 +139,13 @@ storePassword=tu_password
 keyAlias=tu_alias
 keyPassword=tu_key_password
 ```
+
+### Publicar una versión
+
+1. Sube `versionCode` y `versionName` en `lite/build.gradle.kts`.
+2. Escribe las novedades en `docs/releases/vX.Y.Z.md` (es lo que muestra la app).
+3. Con todo en `main` y subido: `.\scripts\publish-release.ps1` (con `-DryRun` hace todo menos publicar).
+
+El actualizador busca los nombres `wtube-vX.Y.Z-<abi>-release.apk` que genera el script.
+
+> **Guarda una copia de `wtube-release.jks` y `keystore.properties` fuera del equipo.** Android solo actualiza una app si el APK nuevo lleva la misma firma; si se pierde la clave, habría que desinstalar para instalar versiones nuevas.

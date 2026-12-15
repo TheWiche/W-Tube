@@ -360,6 +360,12 @@
                     android:text="@string/action_sign_out" />
 
                 <Button
+                    android:id="@+id/btnQuickCheckUpdate"
+                    style="@style/WTubeQuickMenuButton"
+                    android:drawableStart="@drawable/ic_update"
+                    android:text="@string/action_check_update" />
+
+                <Button
                     android:id="@+id/btnQuickExitApp"
                     style="@style/WTubeQuickMenuButton"
                     android:drawableStart="@drawable/ic_power"

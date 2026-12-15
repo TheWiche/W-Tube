@@ -26,6 +26,8 @@ class LiteQuickMenuController(
     private val onShowOsdToast: (String) -> Unit,
     private val onBackgroundPlaybackChanged: (Boolean) -> Unit = {},
     private val onSessionCleared: () -> Unit = {},
+    private val installedVersion: String,
+    private val onCheckUpdate: () -> Unit,
     private val onRequestExitApp: () -> Unit,
     private val onVisibilityChanged: (Boolean) -> Unit
 ) {
@@ -164,6 +166,8 @@ class LiteQuickMenuController(
         }
         binding.btnQuickSwitchMode.text = context.getString(R.string.action_switch_mode, modeDisplay)
 
+        binding.btnQuickCheckUpdate.text = context.getString(R.string.action_check_update, installedVersion)
+
         val isTvMode = effective == EffectiveMode.TV
         binding.btnQuickSwitchUa.visibility = if (isTvMode) View.VISIBLE else View.GONE
         val profile = liteConfig.activeUserAgentProfile
@@ -259,6 +263,11 @@ class LiteQuickMenuController(
             showFeedback(context.getString(R.string.feedback_signed_out))
             hide()
             webController.loadHomeUrl()
+        }
+
+        binding.btnQuickCheckUpdate.setOnClickListener {
+            hide()
+            onCheckUpdate()
         }
 
         binding.btnQuickExitApp.setOnClickListener {

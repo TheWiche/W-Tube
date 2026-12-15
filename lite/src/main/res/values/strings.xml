@@ -30,6 +30,23 @@
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="action_exit_app">Salir de W-Tube</string>
     <string name="action_close_menu">Volver</string>
+    <string name="action_check_update">Buscar actualizaciones (v%1$s)</string>
+
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_current">Ya tienes la última versión (%1$s)</string>
+    <string name="update_check_failed">No se pudo comprobar. Revisa tu conexión.</string>
+    <string name="update_available">W-Tube %1$s disponible</string>
+    <string name="update_no_notes">Hay una versión nueva.</string>
+    <string name="update_now">Actualizar</string>
+    <string name="update_later">Después</string>
+    <string name="update_cancel">Cancelar</string>
+    <string name="update_downloading">Descargando W-Tube %1$s…</string>
+    <string name="update_download_failed">No se pudo descargar la actualización.</string>
+    <string name="update_rejected">La descarga no superó la verificación y se descartó.</string>
+    <string name="update_permission_title">Permitir instalación</string>
+    <string name="update_permission_message">Android necesita que permitas a W-Tube instalar aplicaciones. Solo se pide una vez: activa el permiso y vuelve aquí.</string>
+    <string name="update_permission_manual">Activa «Instalar apps desconocidas» para W-Tube en los ajustes de tu dispositivo.</string>
+    <string name="update_open_settings">Abrir ajustes</string>
 
     <string name="state_on">Activado</string>
     <string name="state_off">Desactivado</string>

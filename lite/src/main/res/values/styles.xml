@@ -11,6 +11,11 @@
         <item name="colorAccent">@color/tv_accent_red</item>
     </style>
 
+    <style name="WTubeDialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="colorAccent">@color/tv_accent_red</item>
+        <item name="android:colorBackground">@color/tv_surface_elevated</item>
+    </style>
+
     <style name="WTubeQuickMenuButton" parent="Widget.AppCompat.Button.Borderless">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">40dp</item>
