@@ -2,6 +2,7 @@ package com.wtube.lite.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -99,9 +100,14 @@ class UpdateManager(context: Context) {
 
     fun installIntent(file: File): Intent {
         val uri = FileProvider.getUriForFile(appContext, appContext.packageName + ".updates", file)
-        return Intent(Intent.ACTION_VIEW)
+        val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Hand the APK to Android's installer only, never to a third-party store that also opens APKs.
+        appContext.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .firstOrNull { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+            ?.let { intent.setPackage(it.activityInfo.packageName) }
+        return intent
     }
 
     private fun isSameApp(apk: File): Boolean {

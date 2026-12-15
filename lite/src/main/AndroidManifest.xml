@@ -16,6 +16,14 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- Lets the updater see which installed app is the system package installer. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+    </queries>
+
     <application
         android:name=".WTubeLiteApplication"
         android:allowBackup="true"
