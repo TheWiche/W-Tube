@@ -37,6 +37,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the released app, so testing never touches the real one.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
