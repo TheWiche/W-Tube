@@ -2,9 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Only for testing the updater against a feed served from the PC (adb reverse). -->
+    <!-- Cleartext is only for testing the updater against a feed served from the PC (adb reverse). -->
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+
+        <!-- Native player prototype. -->
+        <activity
+            android:name=".nativeplayer.NativePlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:screenOrientation="fullUser" />
+
+    </application>
 
 </manifest>

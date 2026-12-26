@@ -45,6 +45,7 @@ import com.wtube.lite.media.BackgroundPlaybackService
 import com.wtube.lite.media.MediaCommand
 import com.wtube.lite.media.MediaPlaybackBus
 import com.wtube.lite.media.MediaPlaybackSnapshot
+import com.wtube.lite.nativeplayer.NativePlayerHook
 import com.wtube.lite.web.LiteWebViewController
 import com.wtube.lite.web.WTubeWebView
 import kotlin.math.abs
@@ -273,17 +274,19 @@ class LiteMainActivity : AppCompatActivity() {
                     applyOrientationAndSystemBars()
                 }
             },
-            onWatchNavigationStarted = {
+            onWatchNavigationStarted = { url ->
                 runOnUiThread {
                     if (miniWebView != null) {
                         closeMiniPlayer()
                     }
+                    NativePlayerHook.onWatchUrl(this, primaryWebView, url)
                 }
             },
             onBrowsePageVisited = { url ->
                 if (!LiteConfig.isMobileWatchUrl(url, EffectiveMode.MOBILE)) {
                     lastMobileBrowseUrl = url
                 }
+                NativePlayerHook.onBrowsePage()
             },
             onMediaStateChanged = { snapshot ->
                 handleMediaStateUpdate(snapshot)
