@@ -75,8 +75,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // NewPipeExtractor (debug only) uses Java APIs that Android gained in API 33.
-        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -95,11 +93,6 @@ android {
     }
 }
 
-// NewPipeExtractor brings a newer kotlin-stdlib than AGP's built-in compiler reads by default.
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    if (name.contains("Debug")) compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
-}
-
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -107,15 +100,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
-
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-
-    // Native player prototype, debug builds only. NewPipeExtractor is GPL-3.0: shipping it in a
-    // release means releasing the app under that license.
-    debugImplementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
-    debugImplementation("androidx.media3:media3-exoplayer:1.11.2")
-    debugImplementation("androidx.media3:media3-exoplayer-hls:1.11.2")
-    debugImplementation("androidx.media3:media3-ui:1.11.2")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
