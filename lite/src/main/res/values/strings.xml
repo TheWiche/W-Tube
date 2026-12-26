@@ -18,6 +18,7 @@
     <string name="quick_menu_adblock_error">adblock-rust error: %1$s</string>
 
     <string name="action_theme">Tema: %1$s</string>
+    <string name="action_toggle_video_only">Solo vídeo: %1$s</string>
     <string name="action_toggle_shorts">Ocultar Shorts: %1$s</string>
     <string name="action_toggle_clean_ui">Interfaz limpia: %1$s</string>
     <string name="action_playback_speed">Velocidad: %1$s</string>
@@ -57,6 +58,7 @@
     <string name="feedback_updating_filters">Actualizando filtros en segundo plano…</string>
 
     <string name="osd_theme_changed">Tema: %1$s</string>
+    <string name="osd_video_only_changed">Solo vídeo: %1$s</string>
     <string name="osd_shorts_changed">Ocultar Shorts: %1$s</string>
     <string name="osd_clean_ui_changed">Interfaz limpia: %1$s</string>
     <string name="osd_speed_changed">Velocidad: %1$s</string>

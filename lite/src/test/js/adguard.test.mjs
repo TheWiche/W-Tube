@@ -11,7 +11,7 @@ const KOTLIN = readFileSync(
 );
 const UI_CONFIG = {
   themeId: "oled", bgHex: "#000000", surfaceHex: "#0e0e14", accentHex: "#ff2e4c",
-  accentGlowCss: "rgba(255,46,76,0.4)", hideShorts: true, cleanInterface: true,
+  accentGlowCss: "rgba(255,46,76,0.4)", hideShorts: true, videoOnly: true, cleanInterface: true,
   playbackSpeed: 1.0, backgroundPlayback: false
 };
 const SCRIPT = KOTLIN

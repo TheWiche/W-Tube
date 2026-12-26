@@ -64,6 +64,7 @@ enum class UiTheme(
 data class UiAppearanceOptions(
     val theme: UiTheme = UiTheme.OLED,
     val hideShorts: Boolean = false,
+    val videoOnly: Boolean = true,
     val cleanInterface: Boolean = true,
     val playbackSpeed: Float = 1.0f,
     val backgroundPlayback: Boolean = true
@@ -120,6 +121,13 @@ class LiteConfig(context: Context) {
             prefs.edit().putBoolean(KEY_HIDE_SHORTS, value).apply()
         }
 
+    /** Mobile watch pages show just the player and the videos up next. */
+    var videoOnly: Boolean
+        get() = prefs.getBoolean(KEY_VIDEO_ONLY, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_VIDEO_ONLY, value).apply()
+        }
+
     var cleanInterface: Boolean
         get() = prefs.getBoolean(KEY_CLEAN_INTERFACE, true)
         set(value) {
@@ -159,6 +167,7 @@ class LiteConfig(context: Context) {
     fun currentAppearanceOptions(isTelevisionDevice: Boolean = false): UiAppearanceOptions = UiAppearanceOptions(
         theme = uiTheme,
         hideShorts = hideShorts,
+        videoOnly = videoOnly,
         cleanInterface = cleanInterface,
         playbackSpeed = playbackSpeed,
         backgroundPlayback = isBackgroundPlaybackEnabled(isTelevisionDevice)
@@ -174,6 +183,12 @@ class LiteConfig(context: Context) {
     fun toggleHideShorts(): Boolean {
         val next = !hideShorts
         hideShorts = next
+        return next
+    }
+
+    fun toggleVideoOnly(): Boolean {
+        val next = !videoOnly
+        videoOnly = next
         return next
     }
 
@@ -220,6 +235,7 @@ class LiteConfig(context: Context) {
         private const val KEY_EXPERIENCE_MODE = "experience_mode"
         private const val KEY_UI_THEME = "ui_theme"
         private const val KEY_HIDE_SHORTS = "hide_shorts"
+        private const val KEY_VIDEO_ONLY = "video_only"
         private const val KEY_CLEAN_INTERFACE = "clean_interface"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
         private const val KEY_BACKGROUND_PLAYBACK = "background_playback"

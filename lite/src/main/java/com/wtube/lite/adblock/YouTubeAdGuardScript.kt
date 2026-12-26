@@ -18,7 +18,7 @@ object YouTubeAdGuardScript {
         val accent = escapeJsString(options.theme.accentHex)
         val glow = escapeJsString(options.theme.accentGlowCss)
         val themeId = escapeJsString(options.theme.id)
-        return """{"themeId":"$themeId","bgHex":"$bg","surfaceHex":"$surface","accentHex":"$accent","accentGlowCss":"$glow","hideShorts":${options.hideShorts},"cleanInterface":${options.cleanInterface},"playbackSpeed":${options.playbackSpeed},"backgroundPlayback":${options.backgroundPlayback}}"""
+        return """{"themeId":"$themeId","bgHex":"$bg","surfaceHex":"$surface","accentHex":"$accent","accentGlowCss":"$glow","hideShorts":${options.hideShorts},"videoOnly":${options.videoOnly},"cleanInterface":${options.cleanInterface},"playbackSpeed":${options.playbackSpeed},"backgroundPlayback":${options.backgroundPlayback}}"""
     }
 
     private fun escapeJsString(raw: String): String = raw
@@ -457,6 +457,10 @@ object YouTubeAdGuardScript {
                 if (cfg.hideShorts) {
                   css += "ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],[data-wtube-shorts='1']{display:none!important;height:0!important;margin:0!important;padding:0!important;}";
                 }
+                // Video-only watch page: the player and the videos up next, nothing else
+                if (cfg.videoOnly) {
+                  css += "ytm-watch ytm-slim-video-metadata-section-renderer,ytm-watch ytm-comments-entry-point-header-renderer,ytm-watch ytm-comments-entry-point-teaser-renderer,ytm-watch ytm-comment-section-renderer,ytm-watch [section-identifier='comments-entry-point'],ytm-watch yt-video-metadata-carousel-view-model,ytm-watch ytm-related-chip-cloud-renderer,ytm-watch ytm-merch-shelf-renderer,ytm-watch ytm-reel-shelf-renderer,[data-wtube-extra='1']{display:none!important;}";
+                }
                 // Floating Miniplayer isolation mode for m.youtube.com
                 css += "html.__wtube-mini-mode,html.__wtube-mini-mode body{overflow:hidden!important;background:#000!important;}";
                 css += "html.__wtube-mini-mode #player-container-id,html.__wtube-mini-mode #movie_player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;margin:0!important;padding:0!important;background:#000!important;}";
@@ -562,7 +566,28 @@ object YouTubeAdGuardScript {
                   }
                 }
 
-                // 4. Tag non-functional download / Premium upsell buttons when cleanInterface is on
+                // 4. Video-only: tag the wrappers left around the hidden blocks. A section that
+                // holds videos is never tagged, so the up-next list cannot disappear with them.
+                if (currentUiConfig.videoOnly) {
+                  const panels = document.querySelectorAll("ytm-watch .single-column-watch-next-modern-panels");
+                  for (let i = 0; i < panels.length; i++) {
+                    const panel = panels[i];
+                    const holdsVideos = panel.getAttribute("section-identifier") === "related-items" ||
+                      !!panel.querySelector("ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-playlist-panel-renderer,yt-lockup-view-model,a[href*='/watch']");
+                    if (holdsVideos) {
+                      panel.removeAttribute("data-wtube-extra");
+                    } else {
+                      panel.setAttribute("data-wtube-extra", "1");
+                    }
+                  }
+                } else {
+                  const extras = document.querySelectorAll("[data-wtube-extra='1']");
+                  for (let i = 0; i < extras.length; i++) {
+                    extras[i].removeAttribute("data-wtube-extra");
+                  }
+                }
+
+                // 5. Tag non-functional download / Premium upsell buttons when cleanInterface is on
                 if (currentUiConfig.cleanInterface) {
                   const clutterBtns = document.querySelectorAll("ytm-button-renderer button,ytm-download-button-renderer");
                   for (let i = 0; i < clutterBtns.length; i++) {

@@ -19,6 +19,7 @@
   - **Temas visuales:** **Negro OLED** (`#000000` + acento `#FF2E4C`), **Azul Noche** (`#060B16` + acento `#38BDF8`) y **Oscuro Suave** (`#0C0C10` + acento `#E62117`), aplicables al instante sin recargar.
   - **Estética refinada sobre YouTube:** esquinas redondeadas modernas en miniaturas, anillo de foco TV con brillo del acento, barra de progreso estilizada, controles translúcidos y micro-insignia `W`.
   - **Interfaz limpia:** oculta banners promocionales de YouTube Premium, encuestas, tarjetas comerciales y botones rotos/innecesarios.
+  - **Solo vídeo (Móvil):** en la página de un vídeo deja el reproductor y los siguientes; oculta título, canal, botones y comentarios. Activado por defecto y configurable desde el Panel W-Tube.
   - **Ocultar Shorts:** interruptor en vivo desde el panel para limpiar la portada, pestañas y resultados de Shorts.
   - **Velocidad de reproducción:** selector rápido (`0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`) aplicado directamente al reproductor.
   - **Minirreproductor flotante (Móvil):** desliza hacia abajo sobre el vídeo o pulsa Atrás para encogerlo en una ventana `16:9` arrastrable mientras navegas por el inicio.

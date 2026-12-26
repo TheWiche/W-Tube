@@ -136,6 +136,11 @@ class LiteQuickMenuController(
         )
         binding.btnQuickHideShorts.text = context.getString(R.string.action_toggle_shorts, shortsState)
 
+        val videoOnlyState = context.getString(
+            if (liteConfig.videoOnly) R.string.state_on else R.string.state_off
+        )
+        binding.btnQuickVideoOnly.text = context.getString(R.string.action_toggle_video_only, videoOnlyState)
+
         val cleanState = context.getString(
             if (liteConfig.cleanInterface) R.string.state_on else R.string.state_off
         )
@@ -169,6 +174,7 @@ class LiteQuickMenuController(
         binding.btnQuickCheckUpdate.text = context.getString(R.string.action_check_update, installedVersion)
 
         val isTvMode = effective == EffectiveMode.TV
+        binding.btnQuickVideoOnly.visibility = if (isTvMode) View.GONE else View.VISIBLE
         binding.btnQuickSwitchUa.visibility = if (isTvMode) View.VISIBLE else View.GONE
         val profile = liteConfig.activeUserAgentProfile
         binding.btnQuickSwitchUa.text = context.getString(R.string.action_switch_ua, profile.displayName)
@@ -194,6 +200,14 @@ class LiteQuickMenuController(
             webController.applyUiAppearanceLive()
             val label = context.getString(if (enabled) R.string.state_on else R.string.state_off)
             onShowOsdToast(context.getString(R.string.osd_shorts_changed, label))
+        }
+
+        binding.btnQuickVideoOnly.setOnClickListener {
+            val enabled = liteConfig.toggleVideoOnly()
+            refreshAllControls()
+            webController.applyUiAppearanceLive()
+            val label = context.getString(if (enabled) R.string.state_on else R.string.state_off)
+            onShowOsdToast(context.getString(R.string.osd_video_only_changed, label))
         }
 
         binding.btnQuickCleanUi.setOnClickListener {

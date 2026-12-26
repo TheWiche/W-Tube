@@ -309,6 +309,14 @@
                             android:text="@string/action_theme" />
 
                         <Button
+                            android:id="@+id/btnQuickVideoOnly"
+                            style="@style/WTubeQuickMenuButton"
+                            android:layout_height="36dp"
+                            android:layout_marginBottom="4dp"
+                            android:drawableStart="@drawable/ic_video_only"
+                            android:text="@string/action_toggle_video_only" />
+
+                        <Button
                             android:id="@+id/btnQuickHideShorts"
                             style="@style/WTubeQuickMenuButton"
                             android:layout_height="36dp"
